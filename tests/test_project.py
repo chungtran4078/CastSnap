@@ -156,7 +156,7 @@ def test_character_rules(tmp_path: Path) -> None:
         project.add_character("   ")
     assert project.add_character("A/B").folder == "A_B"
     assert project.add_character("A?B").folder == "A_B_2"
-    assert project.add_character("project.toml").folder == "project.toml_2"
+    assert project.add_character("castsnap.toml").folder == "castsnap.toml_2"
 
 
 def test_hotkeys_run_out_and_swap(tmp_path: Path) -> None:
@@ -200,3 +200,20 @@ def test_video_path_is_relative_inside_the_project(tmp_path: Path) -> None:
     assert project.video.last_file == str(outside)
     assert project.video_path() == outside
     assert project.video.last_position_ms == 0
+
+
+def test_old_file_name_is_adopted(tmp_path: Path) -> None:
+    project = Project.open(tmp_path)
+    project.add_character("Lan")
+    project.save()
+    project.file.rename(tmp_path / "project.toml")
+    assert [item.name for item in Project.open(tmp_path).characters] == ["Lan"]
+    assert [item.name for item in tmp_path.iterdir()] == ["castsnap.toml"]
+
+
+def test_project_toml_of_another_program_is_left_alone(tmp_path: Path) -> None:
+    other = tmp_path / "project.toml"
+    other.write_text('name = "Something else"\n')
+    Project.open(tmp_path)
+    assert other.read_text() == 'name = "Something else"\n'
+    assert (tmp_path / "castsnap.toml").exists()

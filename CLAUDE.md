@@ -9,7 +9,7 @@ Trạng thái: đã có đủ chức năng của bản đầu tiên; mới chạ
 - Python 3.12+, quản lý bằng `uv`
 - PySide6 (Qt 6): giao diện và phát video (`QMediaPlayer`, backend FFmpeg)
 - PyAV: giải mã frame từ file gốc khi chụp
-- tomlkit: đọc/ghi `project.toml`, giữ nguyên comment của người dùng
+- tomlkit: đọc/ghi `castsnap.toml`, giữ nguyên comment của người dùng
 - pytest, pytest-qt, ruff
 - PyInstaller để đóng gói
 
@@ -32,7 +32,7 @@ uv run pyinstaller --noconfirm castsnap.spec   # đóng gói vào dist/
 src/castsnap/
   app.py               # entry point
   core/                # KHÔNG import PySide6, test được độc lập
-    project.py         # model và đọc/ghi project.toml
+    project.py         # model và đọc/ghi castsnap.toml
     capture.py         # tìm frame theo PTS, nhảy frame, cắt vùng, lưu ảnh
     geometry.py        # quy đổi tọa độ cửa sổ <-> pixel video
     naming.py          # tên thư mục, tên file an toàn
@@ -83,7 +83,7 @@ Ngoài phạm vi: video DRM, bản điện thoại, nhận diện khuôn mặt t
 
 ```
 <thư mục project>/
-  project.toml
+  castsnap.toml
   Lan/tap01_00-12-34-200.png
   Minh/tap01_00-15-02-040.png
 ```
@@ -117,7 +117,7 @@ hotkey = "1"
 6. **Không ghi đè ảnh, không lưu ảnh trùng.** Trùng tên file mà khác nội dung thì thêm `_2`, `_3`... Cùng frame, cùng vùng, cùng nhân vật (nội dung file giống hệt) thì không lưu thêm mà báo cho người dùng.
 7. **Không tự xóa dữ liệu người dùng.** Xóa nhân vật thì giữ nguyên thư mục ảnh. Hoàn tác thì chuyển ảnh vào Thùng rác.
 8. **Tên thư mục an toàn trên mọi hệ điều hành**: giữ tiếng Việt có dấu, chuẩn hóa Unicode NFC, thay ký tự `<>:"/\|?*`, bỏ dấu chấm/khoảng trắng ở cuối, tránh tên dành riêng của Windows (`CON`, `NUL`...). Hai nhân vật không được chung thư mục, so sánh không phân biệt hoa thường.
-9. **Ghi `project.toml` an toàn**: ghi file tạm rồi thay thế bằng `os.replace`. File lỗi cú pháp thì báo lỗi, không ghi đè.
+9. **Ghi `castsnap.toml` an toàn**: ghi file tạm rồi thay thế bằng `os.replace`. File lỗi cú pháp thì báo lỗi, không ghi đè. Bản đầu dùng tên `project.toml`; mở project cũ thì app tự đổi tên file đó.
 10. **Đường dẫn video**: lưu tương đối, dùng dấu `/`, nếu video nằm trong project; ngược lại lưu tuyệt đối. Không tìm thấy video thì cho chọn lại.
 
 ## Quy ước code

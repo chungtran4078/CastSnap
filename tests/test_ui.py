@@ -376,7 +376,7 @@ def test_unreadable_video_is_explained(qtbot, window: MainWindow, root: Path) ->
 
 
 def test_broken_project_file_is_reported(qtbot, window: MainWindow, root: Path) -> None:
-    (root / "project.toml").write_text("version = \n")
+    (root / "castsnap.toml").write_text("version = \n")
     window.open_project(root)
     assert "cú pháp" in window.toast.text()
     assert window.pages.currentIndex() == 0

@@ -1,9 +1,10 @@
-"""Project model and project.toml persistence."""
+"""Project model and castsnap.toml persistence."""
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
 import unicodedata
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -18,7 +19,9 @@ from castsnap.core.errors import ProjectError
 from castsnap.core.geometry import Region
 from castsnap.core.naming import IMAGE_SUFFIXES, name_key, sanitize_name, unique_folder
 
-PROJECT_FILE = "project.toml"
+PROJECT_FILE = "castsnap.toml"
+# The name used by the first versions.
+OLD_PROJECT_FILE = "project.toml"
 FORMAT_VERSION = 1
 HOTKEYS = tuple("123456789")
 MODES = ("full", "region")
@@ -64,11 +67,12 @@ class Project:
 
     @classmethod
     def open(cls, root: Path) -> Project:
-        """Load the project in ``root``, creating project.toml if there is none."""
+        """Load the project in ``root``, creating castsnap.toml if there is none."""
         if not root.is_dir():
             raise ProjectError(f"Không tìm thấy thư mục project:\n{root}")
         root = root.resolve()
         project = cls(root)
+        _adopt_old_file(root)
         if project.file.exists():
             project._text = _read_text(project.file)
             project._load(_parse(project._text, project.file))
@@ -77,7 +81,7 @@ class Project:
         return project
 
     def save(self) -> None:
-        """Write project.toml atomically, keeping the user's comments and extra keys."""
+        """Write castsnap.toml atomically, keeping the user's comments and extra keys."""
         text = _read_text(self.file) if self.file.exists() else self._text
         # A file that was broken in another editor raises here and stays untouched.
         document = _parse(text, self.file)
@@ -249,6 +253,19 @@ class Project:
         if PureWindowsPath(stored).is_absolute():
             return Path(stored)
         return self.root / stored
+
+
+def _adopt_old_file(root: Path) -> None:
+    """Rename the file of an older version, but leave another program's project.toml alone."""
+    old, new = root / OLD_PROJECT_FILE, root / PROJECT_FILE
+    if new.exists() or not old.is_file():
+        return
+    try:
+        # Search the bytes, so that a file with a syntax error is recognised as well.
+        if re.search(rb"^\[capture\]", old.read_bytes(), re.MULTILINE):
+            old.rename(new)
+    except OSError as error:
+        raise ProjectError(f"Không đổi được tên {old}: {error.strerror}") from error
 
 
 def _is_image(entry: os.DirEntry[str]) -> bool:
