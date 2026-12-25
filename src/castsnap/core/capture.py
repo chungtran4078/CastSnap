@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from fractions import Fraction
@@ -26,6 +27,10 @@ from castsnap.core.naming import numbered
 from castsnap.i18n import tr
 
 JPEG_QUALITY = 95
+
+# Images are saved by several threads. One at a time may look for a free name, or a file
+# that is half written would not be recognised as identical.
+_NAMING = threading.Lock()
 
 # Frame times are compared in microseconds; allow for the player rounding differently.
 _ROUNDING_US = 1
@@ -115,6 +120,18 @@ class VideoSource:
                     break
                 current = neighbour
         return current
+
+    def frames_from(self, time_us: int) -> Iterator[av.VideoFrame]:
+        """Decode forward, beginning at or before ``time_us`` where that is possible."""
+        for start in self._seek_points(time_us + _ROUNDING_US):
+            frames = self._decode_from(start)
+            first = next(frames, None)
+            if first is None:
+                continue
+            if start is None or self._time_of(first) <= time_us + _ROUNDING_US:
+                yield first
+                yield from frames
+                return
 
     def _next(self, time_us: int) -> int | None:
         after = time_us + _ROUNDING_US
@@ -209,6 +226,70 @@ class VideoSource:
             ) from error
 
 
+class FrameSweep:
+    """Walks forward through a video and picks the frames for automatic capture.
+
+    It decodes the file itself, so no frame is lost when the player drops one or when
+    saving falls behind. The source must not be used for anything else meanwhile.
+    """
+
+    def __init__(self, source: VideoSource, start_us: int, interval_us: int | None) -> None:
+        """Take every frame from ``start_us`` on, or one every ``interval_us``.
+
+        Intervals are counted from the start of the video, not from ``start_us``. Playing
+        the same part twice therefore picks the same frames.
+        """
+        self._source = source
+        self._start_us = max(0, start_us)
+        self._interval_us = interval_us
+        self._frames = source.frames_from(self._start_us)
+        self._ahead: av.VideoFrame | None = None
+        self._current: av.VideoFrame | None = None
+        self._tick_us = -(-self._start_us // interval_us) * interval_us if interval_us else 0
+
+    def until(self, end_us: int | None) -> Iterator[Frame]:
+        """Yield the next frames up to ``end_us``, or up to the end of the video."""
+        pick = self._pick_every if self._interval_us is None else self._pick_at_ticks
+        with self._source._reading():
+            for frame in pick(float("inf") if end_us is None else end_us + _ROUNDING_US):
+                yield self._source._convert(frame)
+
+    def _peek(self) -> av.VideoFrame | None:
+        if self._ahead is None:
+            self._ahead = next(self._frames, None)
+        return self._ahead
+
+    def _pick_every(self, limit: float) -> Iterator[av.VideoFrame]:
+        while (frame := self._peek()) is not None:
+            time_us = self._source._time_of(frame)
+            if time_us > limit:
+                return
+            self._ahead = None
+            if time_us >= self._start_us - _ROUNDING_US:
+                yield frame
+
+    def _pick_at_ticks(self, limit: float) -> Iterator[av.VideoFrame]:
+        assert self._interval_us is not None
+        while self._tick_us <= limit:
+            following = self._peek()
+            if following is None:
+                # Past the last frame there is nothing new to capture.
+                last, self._current = self._current, None
+                if last is not None and self._source._time_of(last) >= self._tick_us - _ROUNDING_US:
+                    yield last
+                return
+            time_us = self._source._time_of(following)
+            if time_us <= self._tick_us + _ROUNDING_US:
+                self._current, self._ahead = following, None
+                continue
+            shown = self._current
+            # A frame that stays longer than the interval is needed only once.
+            steps = -(-(time_us - _ROUNDING_US - self._tick_us) // self._interval_us)
+            self._tick_us += max(1, steps) * self._interval_us
+            if shown is not None:
+                yield shown
+
+
 def capture_time(shown_us: int, offset_ms: int) -> int:
     """Apply the reaction delay to the time of the frame on screen."""
     return max(0, shown_us + offset_ms * 1000)
@@ -244,26 +325,31 @@ def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -
     data = buffer.getvalue()
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        for name in numbered(stem):
-            path = folder / f"{name}.{image_format}"
-            try:
-                # Exclusive mode makes "does it exist?" and "create it" one step.
-                stream = open(path, "xb")  # noqa: SIM115
-            except FileExistsError:
-                if _has_content(path, data):
-                    return path, False
-                continue
-            try:
-                with stream:
-                    stream.write(data)
-            except OSError:
-                path.unlink(missing_ok=True)
-                raise
-            return path, True
+        with _NAMING:
+            return _write(data, folder, stem, image_format)
     except OSError as error:
         raise CaptureError(
             tr("error.image_save", folder=folder.name, reason=_reason(error))
         ) from error
+
+
+def _write(data: bytes, folder: Path, stem: str, image_format: str) -> tuple[Path, bool]:
+    for name in numbered(stem):
+        path = folder / f"{name}.{image_format}"
+        try:
+            # Exclusive mode makes "does it exist?" and "create it" one step.
+            stream = open(path, "xb")  # noqa: SIM115
+        except FileExistsError:
+            if _has_content(path, data):
+                return path, False
+            continue
+        try:
+            with stream:
+                stream.write(data)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+        return path, True
     raise AssertionError("numbered() never ends")
 
 

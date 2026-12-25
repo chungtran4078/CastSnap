@@ -97,9 +97,12 @@ class Segments(QFrame):
 
     chosen = Signal(str)
 
-    def __init__(self, options: Sequence[tuple[str, str]], name: str) -> None:
+    def __init__(
+        self, options: Sequence[tuple[str, str]], name: str, *, compact: bool = False
+    ) -> None:
         super().__init__()
         self.setObjectName("segments")
+        self.setProperty("compact", compact)
         show_text(self, name, "setAccessibleName")
         self._buttons: dict[str, QPushButton] = {}
         layout = QHBoxLayout(self)

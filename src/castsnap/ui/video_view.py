@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+)
 from PySide6.QtMultimedia import QVideoFrame, QVideoSink
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -37,6 +49,15 @@ _CURSORS = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class Area:
+    """A capture area to draw; without a name it is the common one."""
+
+    region: Region | None
+    name: str = ""
+    colour: str = theme.PAPER
+
+
 class VideoView(QWidget):
     clicked = Signal()
     region_edited = Signal(object)  # Region, in video pixels
@@ -52,8 +73,9 @@ class VideoView(QWidget):
         self._painted_us: int | None = None
         self._holding = False
         self._video_size: Size | None = None
-        self._region_mode = False
+        self._edited: Area | None = None
         self._region: Region | None = None
+        self._others: Sequence[Area] = ()
         self._press: QPointF | None = None
         self._grip = ""
         self._drag_from: Region | None = None
@@ -122,9 +144,12 @@ class VideoView(QWidget):
 
     # --- region -------------------------------------------------------------
 
-    def set_region(self, region: Region | None, *, active: bool) -> None:
-        self._region = region
-        self._region_mode = active
+    def set_areas(self, edited: Area | None, others: Sequence[Area] = ()) -> None:
+        """Show the area that can be dragged with the mouse, and outlines of the others."""
+        self._edited = edited
+        self._region = edited.region if edited else None
+        self._others = others
+        self._press = None
         self._update_cursor(None)
         self.update()
 
@@ -134,19 +159,21 @@ class VideoView(QWidget):
         aspect = self._image.width() / self._image.height()
         return fit_rect(aspect, self.width(), self.height())
 
-    def _region_rect(self) -> QRectF | None:
-        if self._region is None or self._video_size is None or self._image.isNull():
+    def _region_rect(self, region: Region | None) -> QRectF | None:
+        if region is None or self._video_size is None or self._image.isNull():
             return None
-        shown = region_to_view(self._region, self._view_rect(), self._video_size)
+        shown = region_to_view(region, self._view_rect(), self._video_size)
         return QRectF(shown.x, shown.y, shown.width, shown.height)
 
     @property
     def _can_edit(self) -> bool:
-        return self._region_mode and self._video_size is not None and not self._image.isNull()
+        return (
+            self._edited is not None and self._video_size is not None and not self._image.isNull()
+        )
 
     def _grip_at(self, point: QPointF) -> str:
         """Return which part of the region is under ``point``."""
-        rect = self._region_rect()
+        rect = self._region_rect(self._region)
         if rect is None or not rect.adjusted(-_GRAB, -_GRAB, _GRAB, _GRAB).contains(point):
             return _NEW
         # Small regions keep a zone in the middle that still moves them.
@@ -238,33 +265,41 @@ class VideoView(QWidget):
         target = QRectF(view.x, view.y, view.width, view.height)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(target, self._image)
-        if self._region_mode:
-            self._paint_region(painter, target)
-
-    def _paint_region(self, painter: QPainter, picture: QRectF) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = self._region_rect()
+        if self._edited is not None:
+            self._paint_edited(painter, target, self._edited)
+        for area in self._others:
+            rect = self._region_rect(area.region)
+            if rect is not None:
+                painter.setPen(QPen(QColor(area.colour), 2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(rect)
+                self._paint_name(painter, rect, area)
+
+    def _paint_edited(self, painter: QPainter, picture: QRectF, area: Area) -> None:
+        rect = self._region_rect(self._region)
         if rect is None:
-            self._paint_tag(painter, picture.center(), tr("region.prompt"))
+            key = "region.prompt_for" if area.name else "region.prompt"
+            self._paint_tag(painter, picture.center(), tr(key, name=area.name))
             return
         shade = QPainterPath()
         shade.addRect(picture)
         hole = QPainterPath()
         hole.addRect(rect)
         painter.fillPath(shade.subtracted(hole), QColor(0, 0, 0, 130))
-        painter.setPen(QPen(QColor(theme.PAPER), 1.5))
+        painter.setPen(QPen(QColor(area.colour), 1.5))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(rect)
-        self._paint_corners(painter, rect)
+        self._paint_corners(painter, rect, QColor(area.colour))
+        if area.name:
+            self._paint_name(painter, rect, area)
         if self._press is not None and self._moved and self._region is not None:
             text = f"{self._region.width} × {self._region.height}"
             self._paint_tag(painter, rect.center(), text)
 
     @staticmethod
-    def _paint_corners(painter: QPainter, rect: QRectF) -> None:
-        painter.setPen(
-            QPen(QColor(theme.PAPER), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap)
-        )
+    def _paint_corners(painter: QPainter, rect: QRectF, colour: QColor) -> None:
+        painter.setPen(QPen(colour, 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.SquareCap))
         arm = min(16.0, rect.width() / 3, rect.height() / 3)
         for corner, across, down in (
             (rect.topLeft(), 1, 1),
@@ -274,6 +309,18 @@ class VideoView(QWidget):
         ):
             painter.drawLine(corner, corner + QPointF(arm * across, 0))
             painter.drawLine(corner, corner + QPointF(0, arm * down))
+
+    @staticmethod
+    def _paint_name(painter: QPainter, rect: QRectF, area: Area) -> None:
+        """Write the name on a flag in the top left corner of the area."""
+        painter.setFont(theme.font(12, QFont.Weight.DemiBold))
+        metrics = painter.fontMetrics()
+        room = max(24, int(rect.width()) - 14)
+        name = metrics.elidedText(area.name, Qt.TextElideMode.ElideRight, room)
+        flag = QRectF(rect.left(), rect.top(), metrics.horizontalAdvance(name) + 14, 21)
+        painter.fillRect(flag, QColor(area.colour))
+        painter.setPen(QColor(theme.INK))
+        painter.drawText(flag, Qt.AlignmentFlag.AlignCenter, name)
 
     @staticmethod
     def _paint_tag(painter: QPainter, center: QPointF, text: str) -> None:

@@ -217,3 +217,40 @@ def test_project_toml_of_another_program_is_left_alone(tmp_path: Path) -> None:
     Project.open(tmp_path)
     assert other.read_text() == 'name = "Something else"\n'
     assert (tmp_path / "castsnap.toml").exists()
+
+
+def test_own_region_and_automatic_capture_are_kept(tmp_path: Path) -> None:
+    project = Project.open(tmp_path)
+    project.capture.auto, project.capture.auto_interval_ms = "interval", 750
+    lan, minh = project.add_character("Lan"), project.add_character("Minh")
+    lan.region, minh.auto = Region(10, 20, 300, 200), False
+    project.save()
+    again = Project.open(tmp_path)
+    assert (again.capture.auto, again.capture.auto_interval_ms) == ("interval", 750)
+    assert [(item.region, item.auto) for item in again.characters] == [
+        (Region(10, 20, 300, 200), True),
+        (None, False),
+    ]
+    again.characters[0].region = None
+    again.save()
+    assert Project.open(tmp_path).characters[0].region is None
+
+
+def test_files_without_the_new_settings_still_load(tmp_path: Path) -> None:
+    (tmp_path / "castsnap.toml").write_text('version = 1\n[[characters]]\nname = "Lan"\n')
+    project = Project.open(tmp_path)
+    assert project.capture.auto == "off"
+    assert project.characters[0].auto
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ('auto = "sometimes"', "capture.auto"),
+        ("auto_interval_ms = 0", "capture.auto_interval_ms"),
+    ],
+)
+def test_invalid_automatic_capture_is_reported(tmp_path: Path, line: str, key: str) -> None:
+    (tmp_path / "castsnap.toml").write_text(f"version = 1\n[capture]\n{line}\n")
+    with pytest.raises(ProjectError, match=key):
+        Project.open(tmp_path)

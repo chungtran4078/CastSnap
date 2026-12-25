@@ -69,7 +69,7 @@ def move_to_trash(path: Path) -> bool:
     return bool(result[0] if isinstance(result, tuple) else result)
 
 
-class _SourceCache:
+class SourceCache:
     """Keeps the current video open between tasks of one thread."""
 
     def __init__(self) -> None:
@@ -87,7 +87,7 @@ class _SourceCache:
             self._source = None
 
 
-class _Saver(QObject):
+class Saver(QObject):
     """Runs in the capture thread. Queued signals are its first-in, first-out queue."""
 
     saved = Signal(object)
@@ -98,7 +98,7 @@ class _Saver(QObject):
 
     def __init__(self) -> None:
         super().__init__()
-        self._sources = _SourceCache()
+        self._sources = SourceCache()
         self._results: dict[int, CaptureResult] = {}
 
     @Slot(object)
@@ -112,7 +112,7 @@ class _Saver(QObject):
             if not created:
                 self.skipped.emit(job, path)
                 return
-            result = CaptureResult(job, path, frame.time_us, _to_image(frame, THUMBNAIL_SIZE))
+            result = CaptureResult(job, path, frame.time_us, to_image(frame, THUMBNAIL_SIZE))
         except Exception as error:
             # Reopen the file next time: the decoder may be in a bad state.
             self._sources.close()
@@ -150,7 +150,7 @@ class _Saver(QObject):
         self.thread().quit()
 
 
-def _to_image(frame: Frame, bound: int | None = None) -> QImage:
+def to_image(frame: Frame, bound: int | None = None) -> QImage:
     width, height = frame.size
     image = QImage(frame.pixels.data, width, height, width * 3, QImage.Format.Format_RGB888)
     if bound is not None:
@@ -164,116 +164,6 @@ def _to_image(frame: Frame, bound: int | None = None) -> QImage:
     return image.copy()
 
 
-class CaptureQueue(QObject):
-    """UI-side handle of the capture thread."""
-
-    saved = Signal(object)  # CaptureResult
-    skipped = Signal(object, object)  # CaptureJob, Path of the identical image
-    failed = Signal(object, str)  # CaptureJob, message
-    undone = Signal(object)  # CaptureResult
-    undo_failed = Signal(str)
-    pending_changed = Signal(int)
-
-    _capture = Signal(object)
-    _undo = Signal(int)
-    _release = Signal()
-    _stop = Signal()
-
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._next_id = 0
-        self._history: list[int] = []
-        self._pending = 0
-        self._saver = _Saver()
-        self._thread = _start_thread(self, self._saver, "capture")
-        self._capture.connect(self._saver.capture)
-        self._undo.connect(self._saver.undo)
-        self._release.connect(self._saver.release)
-        self._stop.connect(self._saver.stop)
-        self._saver.saved.connect(self._on_saved)
-        self._saver.skipped.connect(self._on_skipped)
-        self._saver.failed.connect(self._on_failed)
-        self._saver.undone.connect(self._on_undone)
-        self._saver.undo_failed.connect(self._on_undo_failed)
-
-    @property
-    def pending(self) -> int:
-        return self._pending
-
-    @property
-    def can_undo(self) -> bool:
-        return bool(self._history)
-
-    def submit(
-        self, video: Path, time_us: int, region: Region | None, image_format: str, folder: Path
-    ) -> None:
-        self._next_id += 1
-        job = CaptureJob(self._next_id, video, time_us, region, image_format, folder)
-        self._history.append(job.id)
-        self._set_pending(self._pending + 1)
-        self._capture.emit(job)
-
-    def undo(self) -> None:
-        """Trash the most recent image, even when it is still waiting to be saved."""
-        if self._history:
-            job_id = self._history.pop()
-            self._set_pending(self._pending + 1)
-            self._undo.emit(job_id)
-
-    def forget_history(self) -> None:
-        """Stop offering undo for images of a project that is no longer open."""
-        self._history.clear()
-
-    def release_video(self) -> None:
-        """Close the cached file once the queued work is done."""
-        self._release.emit()
-
-    def shut_down(self) -> None:
-        """Finish all queued work, then stop the thread."""
-        if self._thread.isRunning():
-            self._stop.emit()
-            self._thread.wait()
-
-    def _set_pending(self, value: int) -> None:
-        self._pending = value
-        self.pending_changed.emit(value)
-
-    @Slot(object)
-    def _on_saved(self, result: CaptureResult) -> None:
-        self.saved.emit(result)
-        self._set_pending(self._pending - 1)
-
-    @Slot(object, object)
-    def _on_skipped(self, job: CaptureJob, path: Path) -> None:
-        self._forget(job)
-        self.skipped.emit(job, path)
-        self._set_pending(self._pending - 1)
-
-    @Slot(object, str)
-    def _on_failed(self, job: CaptureJob, message: str) -> None:
-        self._forget(job)
-        self.failed.emit(job, message)
-        self._set_pending(self._pending - 1)
-
-    def _forget(self, job: CaptureJob) -> None:
-        """Drop a job that created no file, so undo reaches the last real image."""
-        if job.id in self._history:
-            self._history.remove(job.id)
-
-    @Slot(object)
-    def _on_undone(self, result: CaptureResult) -> None:
-        self.undone.emit(result)
-        self._set_pending(self._pending - 1)
-
-    @Slot(int, str, bool)
-    def _on_undo_failed(self, job_id: int, message: str, can_retry: bool) -> None:
-        if can_retry:
-            self._history.append(job_id)
-        if message:
-            self.undo_failed.emit(message)
-        self._set_pending(self._pending - 1)
-
-
 class _Reader(QObject):
     """Runs in the reading thread, so navigation never waits for captures."""
 
@@ -284,7 +174,7 @@ class _Reader(QObject):
 
     def __init__(self) -> None:
         super().__init__()
-        self._sources = _SourceCache()
+        self._sources = SourceCache()
 
     @Slot(object)
     def probe(self, path: Path) -> None:
@@ -298,7 +188,7 @@ class _Reader(QObject):
         def task() -> None:
             source = self._sources.get(path)
             frame = source.frame_at(source.step(time_us, count))
-            self.stepped.emit(StillFrame(path, frame.time_us, _to_image(frame)))
+            self.stepped.emit(StillFrame(path, frame.time_us, to_image(frame)))
 
         self._run(task, lambda message: self.step_failed.emit(path, message))
 
@@ -337,7 +227,7 @@ class VideoReader(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._reader = _Reader()
-        self._thread = _start_thread(self, self._reader, "reader")
+        self._thread = start_thread(self, self._reader, "reader")
         self._probe.connect(self._reader.probe)
         self._step.connect(self._reader.step)
         self._release.connect(self._reader.release)
@@ -362,7 +252,7 @@ class VideoReader(QObject):
             self._thread.wait()
 
 
-def _start_thread(parent: QObject, worker: QObject, name: str) -> QThread:
+def start_thread(parent: QObject, worker: QObject, name: str) -> QThread:
     thread = QThread(parent)
     thread.setObjectName(name)
     worker.moveToThread(thread)

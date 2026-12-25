@@ -1,6 +1,5 @@
 """The real window on real (generated) videos, without a display."""
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -11,77 +10,22 @@ from PySide6.QtGui import QImage, QRegion
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
-from castsnap import workers
 from castsnap.core.geometry import Region
 from castsnap.core.project import Project
 from castsnap.ui.brand import Brand
 from castsnap.ui.icons import APP_ICON_SIZES, app_icon, app_icon_pixmap, app_mark
 from castsnap.ui.language import initial_language
 from castsnap.ui.main_window import MainWindow
-from video_factory import make_video, read_index, set_rotation_90_cw
-
-TIMES = [index * 40 for index in range(75)]
-
-
-@pytest.fixture
-def trash(tmp_path: Path, monkeypatch) -> Path:
-    """Stand in for the system trash, so tests never touch the real one."""
-    folder = tmp_path / "trash"
-    folder.mkdir()
-
-    def move(path: Path) -> bool:
-        path.rename(folder / path.name)
-        return True
-
-    monkeypatch.setattr(workers, "move_to_trash", move)
-    return folder
-
-
-@pytest.fixture
-def root(tmp_path: Path) -> Path:
-    folder = tmp_path / "project"
-    folder.mkdir()
-    return folder
-
-
-@pytest.fixture
-def window(qtbot, tmp_path: Path, trash: Path) -> Iterator[MainWindow]:
-    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
-    window = MainWindow(settings)
-    window.player.set_muted(True)
-    window.show()
-    window.activateWindow()
-    qtbot.waitUntil(window.isActiveWindow)
-    yield window
-    qtbot.waitUntil(lambda: window.queue.pending == 0)
-    window.close()
-
-
-def open_video(qtbot, window: MainWindow, root: Path, video: Path) -> None:
-    window.open_project(root)
-    window.open_video(video)
-    qtbot.waitUntil(lambda: window.view.shown_us == 0 and window._video_size is not None)
-
-
-def start(window: MainWindow, *names: str) -> None:
-    for name in names:
-        QTest.keyClicks(window.panel.new_name, name)
-        QTest.keyClick(window.panel.new_name, Qt.Key.Key_Return)
-    window.panel.start_button.click()
-
-
-def show_frame(qtbot, window: MainWindow, index: int) -> None:
-    window.player.seek(index * 40 + 1)
-    qtbot.waitUntil(lambda: window.view.shown_us == index * 40_000)
-
-
-def saved_index(path: Path) -> int:
-    with Image.open(path) as image:
-        return read_index(np.asarray(image.convert("RGB")))
-
-
-def wait_saved(qtbot, window: MainWindow) -> None:
-    qtbot.waitUntil(lambda: window.queue.pending == 0)
+from video_factory import make_video, set_rotation_90_cw
+from window_tools import (
+    TIMES,
+    drag_region,
+    open_video,
+    saved_index,
+    show_frame,
+    start,
+    wait_saved,
+)
 
 
 def test_key_captures_the_frame_on_screen(qtbot, window: MainWindow, root: Path) -> None:
@@ -267,16 +211,7 @@ def test_drag_selects_a_region_in_video_pixels(qtbot, window: MainWindow, root: 
     open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES, size=(640, 360)))
     start(window, "Lan")
     window.panel.mode.button("region").click()
-    window.grab()
-    view = window.view._view_rect()
-
-    def at(x: int, y: int) -> QPoint:
-        return QPoint(round(view.x + x / 640 * view.width), round(view.y + y / 360 * view.height))
-
-    QTest.mousePress(window.view, Qt.MouseButton.LeftButton, pos=at(160, 90))
-    QTest.mouseMove(window.view, at(300, 200))
-    QTest.mouseMove(window.view, at(480, 270))
-    QTest.mouseRelease(window.view, Qt.MouseButton.LeftButton, pos=at(480, 270))
+    drag_region(window, (160, 90), (480, 270))
     region = window._project.capture.region
     assert np.allclose(region.as_list(), [160, 90, 320, 180], atol=1)
 

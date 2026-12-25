@@ -75,6 +75,10 @@ QLabel[role="title"] {{ font-size: 15px; font-weight: 600; }}
 QLabel[role="lead"] {{ font-size: 16px; color: {MUTED}; }}
 QLabel[role="muted"] {{ color: {MUTED}; }}
 QLabel[role="setting"] {{ color: {MUTED}; }}
+QLabel[role="chip"] {{
+    color: {MUTED}; background: {RAISED}; border-radius: 13px; padding: 5px 12px;
+}}
+QLabel[role="chip"][active="true"] {{ color: {INK}; background: {PAPER}; font-weight: 600; }}
 
 QPushButton, QToolButton {{
     background: {RAISED}; border: 1px solid transparent; border-radius: 8px;
@@ -95,12 +99,20 @@ QPushButton[role="primary"]:focus {{ border: 2px solid {CHARACTER_COLOURS[4]}; }
 QPushButton[role="primary"]:disabled {{ background: {RAISED}; color: #7D828A; }}
 QPushButton[role="quiet"], QToolButton[role="quiet"] {{ background: transparent; }}
 QPushButton[role="quiet"]:hover, QToolButton[role="quiet"]:hover {{ background: {RAISED}; }}
+QToolButton[role="toggle"] {{ background: transparent; }}
+QToolButton[role="toggle"]:hover {{ background: {RAISED}; }}
+QToolButton[role="toggle"]:checked {{ background: {LINE}; }}
+QPushButton[role="link"] {{
+    background: transparent; color: {MUTED}; padding: 2px 8px; border-radius: 6px;
+}}
+QPushButton[role="link"]:hover {{ color: {TEXT}; background: {RAISED}; }}
 QPushButton[role="recent"] {{ text-align: left; padding: 12px 16px; }}
 
 QFrame#segments {{ background: {STAGE}; border-radius: 8px; }}
 QFrame#segments QPushButton {{
     background: transparent; color: {MUTED}; padding: 5px 12px; border-radius: 6px; margin: 2px;
 }}
+QFrame#segments[compact="true"] QPushButton {{ padding: 5px 4px; }}
 QFrame#segments QPushButton:hover {{ color: {TEXT}; }}
 QFrame#segments QPushButton:checked {{ background: {LINE}; color: {TEXT}; }}
 QFrame#segments QPushButton:focus {{ border-color: {PAPER}; }}

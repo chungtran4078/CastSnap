@@ -30,22 +30,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from castsnap.auto_saver import Target
+from castsnap.capture_queue import CaptureQueue
 from castsnap.core.capture import capture_time
-from castsnap.core.errors import CastSnapError, ProjectError
+from castsnap.core.errors import CaptureError, CastSnapError, ProjectError
 from castsnap.core.geometry import Region, Size, clamp_region
 from castsnap.core.naming import format_timestamp, parse_capture_time
 from castsnap.core.project import HOTKEYS, Character, Project
 from castsnap.i18n import format_decimal, tr
 from castsnap.ui import theme
+from castsnap.ui.auto_capture import AutoCapture, AutoPlan
 from castsnap.ui.character_panel import CharacterPanel
 from castsnap.ui.icons import icon
 from castsnap.ui.language import LanguageMenu, language, show_text
 from castsnap.ui.player import Player
 from castsnap.ui.timeline import Lane, Timeline
-from castsnap.ui.video_view import VideoView
+from castsnap.ui.video_view import Area, VideoView
 from castsnap.ui.welcome import WelcomePage
 from castsnap.ui.widgets import ElidedLabel, Toast, icon_button, label, name_button, push_button
-from castsnap.workers import CaptureJob, CaptureQueue, CaptureResult, VideoInfo, VideoReader
+from castsnap.workers import CaptureJob, CaptureResult, VideoInfo, VideoReader
 
 VIDEO_FILTER = (
     "Video (*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.ts *.m2ts *.mts *.wmv *.flv *.mpg *.mpeg"
@@ -57,6 +60,8 @@ SAVE_DELAY_MS = 500
 POSITION_SAVE_MS = 10_000
 MAX_RECENT = 5
 MAX_THUMBNAILS = 200
+# Saving that falls behind playback by this many seconds is worth mentioning.
+SHOW_BEHIND_S = 2
 
 
 class MainWindow(QMainWindow):
@@ -68,6 +73,8 @@ class MainWindow(QMainWindow):
         self._region: Region | None = None
         self._lanes: dict[str, Lane] = {}
         self._recent_results: list[CaptureResult] = []
+        self._drawing: Character | None = None
+        self._auto_count = 0
         self._closing = False
         self._save_failed = False
 
@@ -75,6 +82,7 @@ class MainWindow(QMainWindow):
         self.reader = VideoReader(self)
         self.view = VideoView()
         self.player = Player(self.view, self.reader, self)
+        self.auto = AutoCapture(self.player, self.view, self.queue, self._auto_plan, self)
         self.timeline = Timeline()
         self.panel = CharacterPanel()
         self.welcome = WelcomePage()
@@ -132,6 +140,8 @@ class MainWindow(QMainWindow):
         show_text(self.project_button, "project.open_other", "setToolTip")
         self.project_button.clicked.connect(self.choose_project)
         self.video_label = ElidedLabel("muted")
+        self.auto_chip = label("", "chip")
+        self.auto_chip.hide()
         open_video = push_button("video.open", "", "film")
         open_video.clicked.connect(self.choose_video)
         layout = QHBoxLayout(bar)
@@ -139,6 +149,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
         layout.addWidget(self.project_button)
         layout.addWidget(self.video_label, 1)
+        layout.addWidget(self.auto_chip)
         layout.addWidget(open_video)
         return bar
 
@@ -240,7 +251,8 @@ class MainWindow(QMainWindow):
             action.setText(_rate_text(rate))
         self._set_rate(self.player.rate)
         self._refresh_characters()
-        self._on_pending_changed(self.queue.pending)
+        self._show_status()
+        self._show_auto_chip()
         self.view.update()
 
     def _build_shortcuts(self) -> None:
@@ -253,6 +265,7 @@ class MainWindow(QMainWindow):
             ("[", lambda: self._change_rate(-1), False),
             ("]", lambda: self._change_rate(1), False),
             ("M", self._toggle_mute, False),
+            ("Esc", self._stop_drawing, False),
             *((key, lambda key=key: self._capture_by_key(key), False) for key in HOTKEYS),
         ):
             shortcut = QShortcut(QKeySequence(keys), self)
@@ -301,12 +314,21 @@ class MainWindow(QMainWindow):
         panel.mode_chosen.connect(self._set_mode)
         panel.format_chosen.connect(self._set_format)
         panel.offset_changed.connect(self._set_offset)
+        panel.region_requested.connect(self._toggle_drawing)
+        panel.region_removed.connect(self._remove_own_region)
+        panel.auto_chosen.connect(self._set_takes_part)
+        panel.auto_mode_chosen.connect(self._set_auto_mode)
+        panel.auto_interval_changed.connect(self._set_auto_interval)
+        self.auto.active_changed.connect(self._on_auto_active_changed)
 
         self.queue.saved.connect(self._on_saved)
         self.queue.skipped.connect(self._on_duplicate)
         self.queue.failed.connect(self._on_capture_failed)
         self.queue.undone.connect(self._on_undone)
         self.queue.undo_failed.connect(self._show_error)
+        self.queue.run_failed.connect(self._on_run_failed)
+        self.queue.run_undone.connect(self._on_run_undone)
+        self.queue.run_reached.connect(self._show_status)
         self.queue.pending_changed.connect(self._on_pending_changed)
 
     # --- project ------------------------------------------------------------
@@ -333,10 +355,12 @@ class MainWindow(QMainWindow):
         self.queue.forget_history()
         self._recent_results.clear()
         self._project = project
+        self._drawing = None
         self._save_failed = False
         self._remember_project(project.root)
         self.panel.set_capturing(False)
         self.panel.set_settings(project.capture)
+        self._show_auto_chip()
         self.panel.status.set_full_text("")
         self.project_button.setText(project.root.name.replace("&", "&&"))
         self.setWindowTitle(f"{project.root.name} – CastSnap")
@@ -420,7 +444,8 @@ class MainWindow(QMainWindow):
         assert self._project is not None
         self._video_size = None
         self._region = None
-        self.view.set_region(None, active=False)
+        self._drawing = None
+        self.view.set_areas(None)
         self.stage.setCurrentIndex(1)
         self.video_label.set_full_text(path.name)
         self.player.open(path, self._project.video.last_position_ms)
@@ -457,7 +482,7 @@ class MainWindow(QMainWindow):
         self.video_label.set_full_text(f"{info.path.name}  ·  {width} × {height}")
         stored = self._project.capture.region
         self._region = clamp_region(stored, info.size) if stored else None
-        self._show_region()
+        self._show_areas()
         if stored and self._project.capture.mode == "region":
             if self._region is None:
                 self.toast.show_message(tr("region.saved_outside", width=width, height=height))
@@ -481,7 +506,9 @@ class MainWindow(QMainWindow):
     def _on_playing_changed(self, playing: bool) -> None:
         self.play_button.setIcon(icon("pause" if playing else "play"))
         name_button(self.play_button, "player.pause" if playing else "player.play", "Space")
-        if not playing:
+        if playing:
+            self._auto_count = 0
+        else:
             self._changed()
 
     @Slot(object)
@@ -512,22 +539,92 @@ class MainWindow(QMainWindow):
 
     # --- capture settings ---------------------------------------------------
 
-    def _show_region(self) -> None:
-        active = self._project is not None and self._project.capture.mode == "region"
-        self.view.set_region(self._region, active=active)
+    def _own_region(self, character: Character) -> Region | None:
+        """Return the part of a character's own area that lies inside this video."""
+        if character.region is None or self._video_size is None:
+            return character.region
+        return clamp_region(character.region, self._video_size)
+
+    def _show_areas(self) -> None:
+        project = self._project
+        if project is None or self._video_size is None:
+            self.view.set_areas(None)
+            return
+        areas = {
+            character.folder: Area(
+                self._own_region(character),
+                character.name,
+                theme.character_colour(character).name(),
+            )
+            for character in project.characters
+            if character.region is not None or character is self._drawing
+        }
+        edited = None
+        if self._drawing is not None:
+            edited = areas.pop(self._drawing.folder)
+        elif project.capture.mode == "region" and (
+            # Nobody uses the common area once every character has one.
+            not project.characters or any(item.region is None for item in project.characters)
+        ):
+            edited = Area(self._region)
+        self.view.set_areas(edited, list(areas.values()))
+
+    def _settings_changed(self) -> None:
+        """Apply a changed setting everywhere, also to automatic capture under way."""
+        assert self._project is not None
+        self.panel.set_settings(self._project.capture)
+        self.panel.update_characters(self._drawing)
+        self._show_areas()
+        self.auto.refresh()
+        self._show_auto_chip()
+        self._changed()
+
+    @Slot(object)
+    def _toggle_drawing(self, character: Character) -> None:
+        self._drawing = None if self._drawing is character else character
+        self._settings_changed()
+        self.view.setFocus()
+
+    @Slot()
+    def _stop_drawing(self) -> None:
+        if self._drawing is not None:
+            self._drawing = None
+            self._settings_changed()
+
+    @Slot(object)
+    def _remove_own_region(self, character: Character) -> None:
+        character.region = None
+        self._drawing = None
+        self._settings_changed()
+
+    @Slot(object, bool)
+    def _set_takes_part(self, character: Character, takes_part: bool) -> None:
+        character.auto = takes_part
+        self._settings_changed()
+
+    @Slot(str)
+    def _set_auto_mode(self, mode: str) -> None:
+        if self._project is not None:
+            self._project.capture.auto = mode
+            self._settings_changed()
+
+    @Slot(int)
+    def _set_auto_interval(self, interval_ms: int) -> None:
+        if self._project is not None:
+            self._project.capture.auto_interval_ms = interval_ms
+            self._settings_changed()
 
     @Slot(str)
     def _set_mode(self, mode: str) -> None:
         if self._project is not None:
             self._project.capture.mode = mode
-            self._show_region()
-            self._changed()
+            self._settings_changed()
 
     @Slot(str)
     def _set_format(self, image_format: str) -> None:
         if self._project is not None:
             self._project.capture.format = image_format
-            self._changed()
+            self._settings_changed()
 
     @Slot(int)
     def _set_offset(self, offset_ms: int) -> None:
@@ -537,10 +634,13 @@ class MainWindow(QMainWindow):
 
     @Slot(object)
     def _on_region_edited(self, region: Region) -> None:
-        if self._project is not None:
-            self._region = region
-            self._project.capture.region = region
-            self._changed()
+        if self._project is None:
+            return
+        if self._drawing is not None:
+            self._drawing.region = region
+        else:
+            self._region = self._project.capture.region = region
+        self._settings_changed()
 
     # --- characters ---------------------------------------------------------
 
@@ -584,6 +684,8 @@ class MainWindow(QMainWindow):
         if self._project is None:
             return
         self._project.remove_character(character)
+        if self._drawing is character:
+            self._drawing = None
         if self._project.folder_path(character).exists():
             self.toast.show_message(
                 tr("characters.removed", name=character.name, folder=character.folder)
@@ -592,7 +694,7 @@ class MainWindow(QMainWindow):
 
     def _characters_changed(self) -> None:
         self._refresh_characters()
-        self._changed()
+        self._settings_changed()
 
     def _refresh_characters(self) -> None:
         """Rebuild buttons, counts and timeline marks from the images on disk."""
@@ -624,6 +726,7 @@ class MainWindow(QMainWindow):
     def _on_capturing_changed(self, capturing: bool) -> None:
         # Otherwise Qt moves the focus to the next text field, which blocks the shortcuts.
         if capturing:
+            self._stop_drawing()
             self.view.setFocus()
         else:
             self.panel.new_name.setFocus()
@@ -651,12 +754,11 @@ class MainWindow(QMainWindow):
             return
         # The offset makes up for reaction time. A paused frame was chosen deliberately.
         offset_ms = project.capture.offset_ms if self.player.is_playing else 0
-        region = None
-        if project.capture.mode == "region":
-            region = self._region
-            if region is None:
-                self._show_error(tr("region.missing"))
-                return
+        try:
+            region = self._region_for(character)
+        except CaptureError as error:
+            self._show_error(str(error))
+            return
         self.queue.submit(
             video,
             capture_time(shown_us, offset_ms),
@@ -665,8 +767,110 @@ class MainWindow(QMainWindow):
             project.folder_path(character),
         )
 
+    def _region_for(self, character: Character) -> Region | None:
+        """Return what to cut out for a character; ``None`` is the whole picture."""
+        assert self._project is not None
+        if character.region is not None:
+            region = self._own_region(character)
+            if region is None:
+                raise CaptureError(tr("region.own_outside", name=character.name))
+            return region
+        if self._project.capture.mode == "region":
+            if self._region is None:
+                raise CaptureError(tr("region.missing"))
+            return self._region
+        return None
+
+    # --- automatic capture --------------------------------------------------
+
+    def _auto_plan(self) -> AutoPlan | None:
+        """Say what to capture during playback; ``None`` when nothing should be."""
+        project, video = self._project, self.player.path
+        if project is None or video is None or project.capture.auto == "off":
+            return None
+        if self._drawing is not None or not project.characters:
+            return None
+        members = [character for character in project.characters if character.auto]
+        if not members:
+            self.toast.show_message(tr("auto.nobody"))
+            return None
+        targets = []
+        for character in members:
+            try:
+                region = self._region_for(character)
+            except CaptureError as error:
+                self._show_error(str(error))
+            else:
+                targets.append(Target(project.folder_path(character), region))
+        if not targets:
+            return None
+        interval_us = None
+        if project.capture.auto == "interval":
+            interval_us = project.capture.auto_interval_ms * 1000
+        return AutoPlan(video, interval_us, project.capture.format, tuple(targets))
+
+    @Slot(bool)
+    def _on_auto_active_changed(self, active: bool) -> None:
+        if active:
+            # The counts and the undo button are on this page.
+            self.panel.set_capturing(True)
+        self._show_auto_chip()
+        self._show_status()
+
+    def _show_auto_chip(self) -> None:
+        """Say in the top bar what automatic capture is doing."""
+        capture = self._project.capture if self._project else None
+        self.auto_chip.setVisible(capture is not None and capture.auto != "off")
+        if capture is None:
+            return
+        active = self.auto.run is not None
+        if active:
+            show_text(self.auto_chip, "auto.running", wrap="●  {}")
+        elif self._drawing is not None:
+            show_text(self.auto_chip, "auto.drawing")
+        elif capture.auto == "frame":
+            show_text(self.auto_chip, "auto.ready_frame")
+        else:
+            show_text(self.auto_chip, "auto.ready_interval", time=f"{capture.auto_interval_ms} ms")
+        self.auto_chip.setProperty("active", active)
+        # A style sheet looks at properties only when it is applied again.
+        self.auto_chip.style().unpolish(self.auto_chip)
+        self.auto_chip.style().polish(self.auto_chip)
+
+    @Slot(int, str)
+    def _on_run_failed(self, run_id: int, message: str) -> None:
+        if run_id == self.auto.run:
+            self.player.pause()
+        self._show_error(tr("auto.failed", message=message))
+
+    @Slot(object, int)
+    def _on_run_undone(self, results: list[CaptureResult], stuck: int) -> None:
+        gone: dict[str, set[int]] = {}
+        for result in results:
+            folder = self._folder_in_project(result.job.folder)
+            if folder is not None:
+                gone.setdefault(folder, set()).add(result.time_us // 1000)
+                button = self.panel.button(folder)
+                if button is not None:
+                    button.set_count(max(0, button.count - 1))
+        run_ids = {result.job.id for result in results}
+        self._recent_results = [item for item in self._recent_results if item.job.id not in run_ids]
+        for folder, times_ms in gone.items():
+            if self._is_current_video(results[0]):
+                lane = self._lanes[folder]
+                lane.times_us = [time for time in lane.times_us if time // 1000 not in times_ms]
+            self._show_thumbnail(folder)
+        self.timeline.redraw_marks()
+        if stuck:
+            self._show_error(tr("auto.undo_partly", count=stuck))
+        elif results:
+            self.toast.show_message(tr("auto.undone", count=len(results)))
+
     @Slot()
     def _undo(self) -> None:
+        if self.auto.run is not None and self.queue.next_undo == self.auto.run:
+            # Removing images while more arrive makes no sense.
+            self.player.pause()
         self.queue.undo()
 
     def _folder_in_project(self, folder: Path) -> str | None:
@@ -681,12 +885,13 @@ class MainWindow(QMainWindow):
         if folder is None:
             return
         self._recent_results = [*self._recent_results, result][-MAX_THUMBNAILS:]
+        if result.job.id == self.auto.run:
+            self._auto_count += 1
         button = self.panel.button(folder)
         if button is not None:
             button.set_count(button.count + 1)
         if self._is_current_video(result):
-            self._lanes[folder].times_us.append(result.time_us)
-            self.timeline.update()
+            self.timeline.add_mark(self._lanes[folder], result.time_us)
         self._show_thumbnail(folder)
 
     @Slot(object)
@@ -705,7 +910,7 @@ class MainWindow(QMainWindow):
         match = next((t for t in times if t // 1000 == result.time_us // 1000), None)
         if self._is_current_video(result) and match is not None:
             times.remove(match)
-            self.timeline.update()
+            self.timeline.redraw_marks()
         self._show_thumbnail(folder)
         self.toast.show_message(tr("capture.undone", name=result.path.name))
 
@@ -733,15 +938,25 @@ class MainWindow(QMainWindow):
     @Slot(int)
     def _on_pending_changed(self, pending: int) -> None:
         self._update_undo()
-        if pending:
-            self.panel.status.set_full_text(tr("capture.saving", count=pending))
+        self._show_status()
+        if self._closing and not pending:
+            self.close()
+
+    @Slot()
+    def _show_status(self) -> None:
+        singles = self.queue.pending - self.queue.unfinished_runs
+        behind = self.queue.behind_us // 1_000_000
+        if behind >= SHOW_BEHIND_S:
+            self.panel.status.set_full_text(tr("auto.behind", seconds=behind))
+        elif self.auto.run is not None:
+            self.panel.status.set_full_text(tr("auto.count", count=self._auto_count))
+        elif singles > 0:
+            self.panel.status.set_full_text(tr("capture.saving", count=singles))
         elif self._recent_results:
             time = format_timestamp(self._recent_results[-1].time_us, ":", ".")
             self.panel.status.set_full_text(tr("capture.saved", time=time))
         else:
             self.panel.status.set_full_text("")
-        if self._closing and not pending:
-            self.close()
 
     def _update_undo(self) -> None:
         self.panel.undo_button.setEnabled(self.queue.can_undo)
@@ -772,9 +987,14 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self.queue.pending:
             # Close once every requested image is on disk.
+            if self._closing:
+                self.queue.cancel_runs()
             self._closing = True
             self.player.pause()
-            self.toast.show_message(tr("capture.closing", count=self.queue.pending))
+            if self.queue.unfinished_runs:
+                self.toast.show_message(tr("auto.closing"))
+            else:
+                self.toast.show_message(tr("capture.closing", count=self.queue.pending))
             event.ignore()
             return
         self._save()

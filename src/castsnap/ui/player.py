@@ -16,11 +16,15 @@ from castsnap.i18n import tr
 from castsnap.ui.video_view import VideoView
 from castsnap.workers import StillFrame, VideoReader
 
+# The last frame is shown for a while before the video is over.
+_END_US = 2_000_000
+
 
 class Player(QObject):
     playing_changed = Signal(bool)
     duration_changed = Signal(int)  # milliseconds
     position_changed = Signal(object)  # microseconds
+    seeking = Signal(object)  # target in microseconds
     failed = Signal(str)
 
     def __init__(self, view: VideoView, reader: VideoReader, parent: QObject) -> None:
@@ -58,6 +62,15 @@ class Player(QObject):
     @property
     def is_playing(self) -> bool:
         return self._media.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+
+    @property
+    def is_at_end(self) -> bool:
+        """Whether playback stopped because the video is over, not because it failed."""
+        shown = self._view.shown_us
+        if self._path is None or shown is None:
+            return False
+        stopped = self._media.playbackState() == QMediaPlayer.PlaybackState.StoppedState
+        return stopped and shown >= self._media.duration() * 1000 - _END_US
 
     @property
     def is_muted(self) -> bool:
@@ -99,6 +112,7 @@ class Player(QObject):
         if self._path is None:
             return
         self._reset_steps()
+        self.seeking.emit(min(self._media.duration(), max(0, position_ms)) * 1000)
         self._go_to(position_ms)
 
     def skip(self, delta_ms: int) -> None:

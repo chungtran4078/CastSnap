@@ -33,6 +33,20 @@ Bấm lại cùng một frame cho cùng một nhân vật thì app không lưu t
 
 **Bù trễ** chỉ áp dụng khi video đang phát. Số âm lấy frame sớm hơn lúc bấm. Khi video dừng, ảnh lưu đúng frame đang hiển thị.
 
+## Khung riêng cho từng nhân vật
+
+Trong danh sách nhân vật, bấm biểu tượng cắt khung rồi kéo chuột trên video. Nhân vật có khung riêng luôn được chụp theo khung đó; nhân vật khác dùng phạm vi chung. Bấm `Esc` khi vẽ xong.
+
+## Tự động chụp
+
+Ở mục **Tự chụp**, chọn **Mỗi frame** hoặc **Theo giây** (ví dụ mỗi 500 ms). Sau đó chỉ cần bấm phát: app tự chụp cho mọi nhân vật đang bật biểu tượng tự chụp. Dừng video thì ngừng chụp, phát lại thì chụp tiếp. Hoàn tác sẽ gỡ toàn bộ ảnh của lần phát gần nhất.
+
+Chụp mỗi frame tốn nhiều ổ đĩa: video 1080p lưu PNG toàn khung có thể tới vài GB mỗi phút. Dùng khung riêng hoặc JPG để giảm.
+
+## Ngôn ngữ
+
+Tiếng Anh, Việt, Nga, Nhật và Trung giản thể. Đổi ở góc trên màn hình chào hoặc trong menu **Ngôn ngữ**.
+
 ## Phát triển
 
 ```bash

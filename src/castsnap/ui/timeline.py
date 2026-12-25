@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap, QResizeEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from castsnap.core.naming import format_timestamp
@@ -37,6 +37,8 @@ class Timeline(QWidget):
         self._duration_us = 0
         self._position_us = 0
         self._lanes: Sequence[Lane] = ()
+        # Automatic capture can leave thousands of marks: draw each of them only once.
+        self._marks = QPixmap()
         self._hover_x: float | None = None
         self._dragging = False
         self.setMouseTracking(True)
@@ -48,6 +50,7 @@ class Timeline(QWidget):
 
     def set_duration(self, duration_ms: int) -> None:
         self._duration_us = duration_ms * 1000
+        self._marks = QPixmap()
         self.setCursor(
             Qt.CursorShape.PointingHandCursor if duration_ms else Qt.CursorShape.ArrowCursor
         )
@@ -60,6 +63,17 @@ class Timeline(QWidget):
 
     def set_lanes(self, lanes: Sequence[Lane]) -> None:
         self._lanes = lanes
+        self.redraw_marks()
+
+    def redraw_marks(self) -> None:
+        self._marks = QPixmap()
+        self.update()
+
+    def add_mark(self, lane: Lane, time_us: int) -> None:
+        lane.times_us.append(time_us)
+        if not self._marks.isNull():
+            with QPainter(self._marks) as painter:
+                self._paint_marks(painter, only=(lane, time_us))
         self.update()
 
     def _x_of(self, time_us: int) -> float:
@@ -82,7 +96,14 @@ class Timeline(QWidget):
 
         painter.setBrush(QColor(theme.STAGE))
         painter.drawRoundedRect(QRectF(_MARGIN, _LANES_TOP, width, _LANES_HEIGHT), 5, 5)
-        self._paint_marks(painter)
+        if self._marks.isNull():
+            scale = self.devicePixelRatioF()
+            self._marks = QPixmap(self.size() * scale)
+            self._marks.setDevicePixelRatio(scale)
+            self._marks.fill(Qt.GlobalColor.transparent)
+            with QPainter(self._marks) as marks:
+                self._paint_marks(marks)
+        painter.drawPixmap(0, 0, self._marks)
 
         track = QRectF(_MARGIN, _TRACK_TOP, width, _TRACK_HEIGHT)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -99,17 +120,26 @@ class Timeline(QWidget):
         if self._hover_x is not None:
             self._paint_hover(painter, self._hover_x)
 
-    def _paint_marks(self, painter: QPainter) -> None:
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        self._marks = QPixmap()
+        super().resizeEvent(event)
+
+    def _paint_marks(self, painter: QPainter, only: tuple[Lane, int] | None = None) -> None:
         if not self._lanes or not self._duration_us:
             return
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
         inner_top, inner_height = _LANES_TOP + 3, _LANES_HEIGHT - 6
         lane_height = inner_height / len(self._lanes)
         gap = 1 if lane_height > 4 else 0
         for row, lane in enumerate(self._lanes):
+            if only is not None and lane is not only[0]:
+                continue
             painter.setBrush(lane.colour)
             top = inner_top + row * lane_height
-            for time_us in lane.times_us:
-                x = self._x_of(time_us)
+            times = lane.times_us if only is None else [only[1]]
+            # Marks closer than half a pixel look the same as one.
+            for x in {round(self._x_of(time_us) * 2) / 2 for time_us in times}:
                 painter.drawRoundedRect(QRectF(x - 1.5, top, 3, lane_height - gap), 1, 1)
 
     def _paint_hover(self, painter: QPainter, x: float) -> None:

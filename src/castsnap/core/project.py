@@ -28,6 +28,8 @@ HOTKEYS = tuple("123456789")
 MODES = ("full", "region")
 FORMATS = ("png", "jpg")
 MAX_OFFSET_MS = 5000
+AUTO_MODES = ("off", "frame", "interval")
+MIN_INTERVAL_MS, MAX_INTERVAL_MS = 10, 3_600_000
 
 
 @dataclass(slots=True)
@@ -36,6 +38,9 @@ class CaptureSettings:
     region: Region | None = None
     format: str = "png"
     offset_ms: int = 0
+    # Capture while the video plays: never, every frame, or at a fixed interval.
+    auto: str = "off"
+    auto_interval_ms: int = 500
 
 
 @dataclass(slots=True)
@@ -49,6 +54,10 @@ class Character:
     name: str
     folder: str
     hotkey: str = ""
+    # A capture area of its own; without one the common setting applies.
+    region: Region | None = None
+    # Whether automatic capture includes this character.
+    auto: bool = True
 
 
 @dataclass(slots=True)
@@ -103,6 +112,10 @@ class Project:
             region=read.region(capture, "capture.region"),
             format=read.choice(capture, "capture.format", FORMATS, "png"),
             offset_ms=read.integer(capture, "capture.offset_ms", 0),
+            auto=read.choice(capture, "capture.auto", AUTO_MODES, "off"),
+            auto_interval_ms=read.integer(
+                capture, "capture.auto_interval_ms", 500, MIN_INTERVAL_MS, MAX_INTERVAL_MS
+            ),
         )
         video = read.table(document, "video")
         self.video = VideoState(
@@ -130,7 +143,9 @@ class Project:
             raise read.error("characters.hotkey", tr("problem.hotkey"))
         if hotkey and any(other.hotkey == hotkey for other in self.characters):
             raise read.error("characters.hotkey", tr("problem.hotkey_twice", key=hotkey))
-        self.characters.append(Character(name, folder, hotkey))
+        region = read.region(entry, "characters.region")
+        auto = read.boolean(entry, "characters.auto", True)
+        self.characters.append(Character(name, folder, hotkey, region, auto))
 
     def _store(self, document: tomlkit.TOMLDocument) -> None:
         _assign(document, "version", FORMAT_VERSION)
@@ -140,6 +155,11 @@ class Project:
             _assign(capture, "region", self.capture.region.as_list())
         _assign(capture, "format", self.capture.format)
         _assign(capture, "offset_ms", self.capture.offset_ms)
+        defaults = CaptureSettings()
+        _assign(capture, "auto", self.capture.auto, defaults.auto)
+        _assign(
+            capture, "auto_interval_ms", self.capture.auto_interval_ms, defaults.auto_interval_ms
+        )
         video = _subtable(document, "video")
         _assign(video, "last_file", self.video.last_file)
         _assign(video, "last_position_ms", self.video.last_position_ms)
@@ -174,6 +194,11 @@ class Project:
             _assign(table, "name", character.name)
             _assign(table, "folder", character.folder)
             _assign(table, "hotkey", character.hotkey)
+            _assign(table, "auto", character.auto, True)
+            if character.region is not None:
+                _assign(table, "region", character.region.as_list())
+            elif "region" in table:
+                del table["region"]
             if is_new:
                 existing.append(table)
 
@@ -302,10 +327,25 @@ class _Reader:
             raise self.error(key, tr("problem.text"))
         return value
 
-    def integer(self, table: Mapping[str, Any], key: str, default: int) -> int:
+    def integer(
+        self,
+        table: Mapping[str, Any],
+        key: str,
+        default: int,
+        low: int | None = None,
+        high: int | None = None,
+    ) -> int:
         value = self._get(table, key, default)
         if not isinstance(value, int) or isinstance(value, bool):
             raise self.error(key, tr("problem.integer"))
+        if (low is not None and value < low) or (high is not None and value > high):
+            raise self.error(key, tr("problem.range", low=low, high=high))
+        return value
+
+    def boolean(self, table: Mapping[str, Any], key: str, default: bool) -> bool:
+        value = self._get(table, key, default)
+        if not isinstance(value, bool):
+            raise self.error(key, tr("problem.boolean"))
         return value
 
     def choice(
@@ -356,9 +396,10 @@ def _check_version(document: Mapping[str, Any], file: Path) -> None:
         )
 
 
-def _assign(table: MutableMapping[str, Any], key: str, value: Any) -> None:
+def _assign(table: MutableMapping[str, Any], key: str, value: Any, default: Any = None) -> None:
+    """Set a value; one that is missing and equal to ``default`` stays missing."""
     # Leaving equal values alone keeps the user's own formatting.
-    if key not in table or table[key] != value:
+    if table.get(key, default) != value:
         table[key] = value
 
 

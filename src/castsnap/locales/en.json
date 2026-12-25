@@ -30,7 +30,9 @@
   "problem.table": "must be a table [{key}]",
   "problem.text": "must be text in quotes",
   "problem.integer": "must be a whole number",
+  "problem.boolean": "must be true or false",
   "problem.choice": "must be {choices}",
+  "problem.range": "must be from {low} to {high}",
   "problem.region": "must be [x, y, width, height] in pixels",
   "character.name_missing": "Enter a character name.",
   "character.name_taken": "There is already a character “{name}”.",
@@ -67,9 +69,16 @@
   "player.unmute": "Unmute",
   "player.timeline": "Timeline",
   "region.prompt": "Drag on the video to select the capture area",
+  "region.prompt_for": "Drag on the video to select the area for {name}",
   "region.missing": "No capture area yet. Drag on the video to select one.",
   "region.saved_outside": "The saved area is outside the {width} × {height} picture. Drag to select a new one.",
   "region.shrunk": "This video is only {width} × {height}, so the capture area was reduced to {new_width} × {new_height}.",
+  "region.own_outside": "The own area of {name} is outside this video's picture. Draw it again.",
+  "region.draw_own": "Draw an own capture area for {name}",
+  "region.own_size": "Own area {width} × {height}",
+  "region.drawing": "Drag on the video…",
+  "region.remove_own": "Remove",
+  "region.remove_own_hint": "{name} will use the common capture area again",
   "characters.title": "Characters",
   "characters.name": "Character name",
   "characters.new_name": "New character name",
@@ -121,5 +130,35 @@
   "settings.offset_name": "Reaction offset",
   "settings.offset_hint": "A negative number takes an earlier frame, to make up for reaction time.\nOnly used while the video is playing.",
   "settings.decrease": "Decrease by {step}",
-  "settings.increase": "Increase by {step}"
+  "settings.increase": "Increase by {step}",
+  "auto.caption": "Auto",
+  "auto.name": "Automatic capture",
+  "auto.hint": "Captures by itself while the video plays, and stops when you pause.",
+  "auto.off": "Off",
+  "auto.frame": "Every frame",
+  "auto.interval": "Interval",
+  "auto.every": "Every",
+  "auto.interval_name": "Time between captures",
+  "auto.ready_frame": "Auto capture: every frame",
+  "auto.ready_interval": "Auto capture: every {time}",
+  "auto.running": "Capturing",
+  "auto.drawing": "Auto capture waits while you draw an area",
+  "auto.member": "Capture {name} automatically while playing",
+  "auto.tag": "auto",
+  "auto.nobody": "Automatic capture is on, but no character takes part. Turn it on for a character in the list.",
+  "auto.failed": "Automatic capture stopped. {message}",
+  "auto.count": {
+    "one": "Captured {count} image",
+    "other": "Captured {count} images"
+  },
+  "auto.behind": "Still saving, {seconds} s of video left",
+  "auto.closing": "Saving the captured images, then closing. Close again to drop the rest.",
+  "auto.undone": {
+    "one": "Moved {count} automatic image to the Trash.",
+    "other": "Moved {count} automatic images to the Trash."
+  },
+  "auto.undo_partly": {
+    "one": "{count} automatic image could not be moved to the Trash.",
+    "other": "{count} automatic images could not be moved to the Trash."
+  }
 }

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from castsnap.core.capture import Frame, VideoSource, capture_time, crop, save_image
+from castsnap.core.capture import Frame, FrameSweep, VideoSource, capture_time, crop, save_image
 from castsnap.core.errors import CaptureError, VideoError
 from castsnap.core.geometry import Region
 from video_factory import make_video, marked_frame, read_index, set_rotation_90_cw
@@ -167,3 +168,62 @@ def test_saving_reports_a_blocked_folder(tmp_path: Path) -> None:
 def test_capture_time_is_never_negative() -> None:
     assert capture_time(500_000, -150) == 350_000
     assert capture_time(100_000, -150) == 0
+
+
+def sweep(source: VideoSource, start_ms: int, interval_ms: int | None, *ends_ms: int | None):
+    """Return the frame numbers picked up to each of ``ends_ms``."""
+    walk = FrameSweep(source, start_ms * 1000, interval_ms and interval_ms * 1000)
+    return [
+        [read_index(frame.pixels) for frame in walk.until(None if end is None else end * 1000)]
+        for end in ends_ms
+    ]
+
+
+@pytest.mark.parametrize("name", ["a.mp4", "a.mkv"])
+def test_sweep_takes_every_frame_once(tmp_path: Path, name: str) -> None:
+    with VideoSource(make_video(tmp_path / name, STEADY)) as source:
+        assert sweep(source, 0, None, 0, 200, 200, 230, None) == [
+            [0],
+            [1, 2, 3, 4, 5],
+            [],
+            [],
+            list(range(6, 60)),
+        ]
+        # Starting between two key frames.
+        assert sweep(source, 520, None, 640) == [[13, 14, 15, 16]]
+
+
+def test_sweep_takes_every_frame_of_a_variable_rate(tmp_path: Path) -> None:
+    with VideoSource(make_video(tmp_path / "vfr.mkv", VARIABLE)) as source:
+        assert sweep(source, 67, None, 533, None) == [[2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]]
+
+
+def test_sweep_at_an_interval_picks_the_frame_shown_at_each_tick(tmp_path: Path) -> None:
+    with VideoSource(make_video(tmp_path / "a.mp4", STEADY)) as source:
+        ticks = range(0, 2400, 500)
+        assert sweep(source, 0, 500, None) == [[tick // 40 for tick in ticks]]
+        # Ticks belong to the video: starting later meets the same frames.
+        assert sweep(source, 510, 500, 1500, None) == [[25, 37], [50]]
+        # An interval shorter than a frame is the same as every frame.
+        assert sweep(source, 0, 10, 400) == [list(range(11))]
+
+
+def test_sweep_does_not_repeat_a_long_frame(tmp_path: Path) -> None:
+    with VideoSource(make_video(tmp_path / "vfr.mkv", VARIABLE)) as source:
+        picked = sweep(source, 0, 100, None)[0]
+    expected = [max(i for i, t in enumerate(VARIABLE) if t <= tick) for tick in range(0, 2034, 100)]
+    assert picked == sorted(set(expected))
+
+
+@pytest.mark.parametrize("name", ["late.mkv", "late.mp4"])
+def test_sweep_when_time_starts_late(tmp_path: Path, name: str) -> None:
+    with VideoSource(make_video(tmp_path / name, STEADY, start_ms=1500)) as source:
+        assert sweep(source, 400, None, 520) == [[10, 11, 12, 13]]
+
+
+def test_threads_never_save_the_same_image_twice(tmp_path: Path) -> None:
+    pixels = marked_frame(3, 640, 360)
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(lambda _: save_image(pixels, tmp_path, "a", "png"), range(24)))
+    assert sum(created for _, created in results) == 1
+    assert len(list(tmp_path.iterdir())) == 1
