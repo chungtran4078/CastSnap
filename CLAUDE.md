@@ -154,8 +154,8 @@ region = [320, 180, 400, 600]    # khung riêng; thiếu = dùng phạm vi chung
 
 PyInstaller không build chéo: bản nào phải build trên hệ điều hành đó. `.github/workflows/ci.yml` lo việc này:
 
-- Push lên `main` và pull request: lint, rồi test trên macOS, Windows, Linux.
-- Tag `v*`: test, đóng gói cả ba bản, tạo bản phát hành **nháp** trên GitHub Releases.
-- Chạy tay ("Run workflow"): đóng gói thử, không phát hành.
+- Push lên `main` và pull request: lint, rồi trên từng hệ điều hành chạy test, đóng gói và mở thử app. File đóng gói tải được ở trang của lần chạy trong 14 ngày.
+- Tag `v*`: làm như trên rồi tạo bản phát hành **nháp** trên GitHub Releases.
+- Mỗi hệ điều hành là một job độc lập, vì GitHub có lúc thiếu máy macOS và hủy job sau 15 phút chờ. Khi đó chỉ cần chạy lại job bị hủy.
 
 Số phiên bản chỉ nằm ở `src/castsnap/__init__.py`; tag phải khớp với nó (`0.2.0` thì tag là `v0.2.0`). Action được ghim theo SHA; khi nâng cấp thì sửa cả SHA lẫn chú thích phiên bản. App chưa ký, nên macOS và Windows sẽ cảnh báo khi mở lần đầu.

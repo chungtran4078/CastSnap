@@ -1,8 +1,8 @@
 name: CI
 
-# Every push to main and every pull request is checked on the three systems.
-# A tag such as v0.1.0 also builds the app and prepares a draft release.
-# "Run workflow" on GitHub builds the app without releasing it.
+# Every push to main and every pull request is tested and packaged on the three systems.
+# The packages can be downloaded from the page of the run for two weeks.
+# A tag such as v0.1.0 also prepares a draft release from them.
 on:
   push:
     branches: [main]
@@ -39,28 +39,9 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
 
-  test:
-    strategy:
-      # The other systems still say something useful when one fails.
-      fail-fast: false
-      matrix:
-        os: [macos-26, windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Install Qt system libraries
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $QT_PACKAGES
-      - run: uv sync --locked
-      - run: uv run --no-sync pytest
-
-  build:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
-    needs: [lint, test]
+  app:
+    # Testing and packaging share one job per system: runners, macOS above all, can be
+    # scarce, and this way no system waits for another.
     strategy:
       fail-fast: false
       matrix:
@@ -75,6 +56,7 @@ jobs:
           - os: ubuntu-24.04
             archive: CastSnap-linux-x64.tar.gz
             pack: tar -czf CastSnap-linux-x64.tar.gz -C dist CastSnap
+    name: app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -97,6 +79,7 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version in src/castsnap/__init__.py"
             exit 1
           fi
+      - run: uv run --no-sync pytest
       - run: uv run --no-sync pyinstaller --noconfirm castsnap.spec
       - name: Start the packaged app
         run: uv run --no-sync python packaging/smoke_test.py
@@ -111,7 +94,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [lint, app]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
