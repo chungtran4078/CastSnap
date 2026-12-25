@@ -134,13 +134,28 @@ def test_crop() -> None:
 
 @pytest.mark.parametrize("image_format", ["png", "jpg"])
 def test_saving_never_overwrites(tmp_path: Path, image_format: str) -> None:
-    pixels = marked_frame(3, 320, 180)
     folder = tmp_path / "Lan"
-    names = [save_image(pixels, folder, "tap01", image_format).name for _ in range(3)]
+    saved = [
+        save_image(marked_frame(index, 320, 180), folder, "tap01", image_format)
+        for index in (3, 4, 5)
+    ]
+    assert all(created for _, created in saved)
+    names = [path.name for path, _ in saved]
     assert names == [f"tap01{suffix}.{image_format}" for suffix in ("", "_2", "_3")]
     with Image.open(folder / names[0]) as image:
         assert image.size == (320, 180)
         assert read_index(np.asarray(image)) == 3
+
+
+@pytest.mark.parametrize("image_format", ["png", "jpg"])
+def test_an_identical_image_is_saved_once(tmp_path: Path, image_format: str) -> None:
+    first, second = marked_frame(3, 320, 180), marked_frame(4, 320, 180)
+    path, _ = save_image(first, tmp_path, "tap01", image_format)
+    other, _ = save_image(second, tmp_path, "tap01", image_format)
+    # Also found behind another image of the same name.
+    assert save_image(first, tmp_path, "tap01", image_format) == (path, False)
+    assert save_image(second, tmp_path, "tap01", image_format) == (other, False)
+    assert len(list(tmp_path.iterdir())) == 2
 
 
 def test_saving_reports_a_blocked_folder(tmp_path: Path) -> None:

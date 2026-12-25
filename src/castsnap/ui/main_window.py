@@ -280,6 +280,7 @@ class MainWindow(QMainWindow):
         panel.offset_changed.connect(self._set_offset)
 
         self.queue.saved.connect(self._on_saved)
+        self.queue.skipped.connect(self._on_duplicate)
         self.queue.failed.connect(self._on_capture_failed)
         self.queue.undone.connect(self._on_undone)
         self.queue.undo_failed.connect(self._show_error)
@@ -701,6 +702,10 @@ class MainWindow(QMainWindow):
                 if item.job.folder.name == folder
             )
             button.set_thumbnail(next(images, QImage()))
+
+    @Slot(object, object)
+    def _on_duplicate(self, job: CaptureJob, path: Path) -> None:
+        self.toast.show_message(f"{job.folder.name} đã có ảnh này rồi: {path.name}")
 
     @Slot(object, str)
     def _on_capture_failed(self, job: CaptureJob, message: str) -> None:

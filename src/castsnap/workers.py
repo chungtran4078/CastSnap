@@ -90,6 +90,7 @@ class _Saver(QObject):
     """Runs in the capture thread. Queued signals are its first-in, first-out queue."""
 
     saved = Signal(object)
+    skipped = Signal(object, object)
     failed = Signal(object, str)
     undone = Signal(object)
     undo_failed = Signal(int, str, bool)  # job id, message, can retry
@@ -106,7 +107,10 @@ class _Saver(QObject):
             if job.region is not None:
                 frame = crop(frame, job.region)
             stem = capture_stem(job.video, frame.time_us)
-            path = save_image(frame.pixels, job.folder, stem, job.image_format)
+            path, created = save_image(frame.pixels, job.folder, stem, job.image_format)
+            if not created:
+                self.skipped.emit(job, path)
+                return
             result = CaptureResult(job, path, frame.time_us, _to_image(frame, THUMBNAIL_SIZE))
         except Exception as error:
             # Reopen the file next time: the decoder may be in a bad state.
@@ -121,7 +125,7 @@ class _Saver(QObject):
     def undo(self, job_id: int) -> None:
         result = self._results.get(job_id)
         if result is None:
-            # The capture itself failed and that was already reported.
+            # Nothing was saved for this job and that was already reported.
             self.undo_failed.emit(job_id, "", False)
             return
         name = result.path.name
@@ -163,6 +167,7 @@ class CaptureQueue(QObject):
     """UI-side handle of the capture thread."""
 
     saved = Signal(object)  # CaptureResult
+    skipped = Signal(object, object)  # CaptureJob, Path of the identical image
     failed = Signal(object, str)  # CaptureJob, message
     undone = Signal(object)  # CaptureResult
     undo_failed = Signal(str)
@@ -185,6 +190,7 @@ class CaptureQueue(QObject):
         self._release.connect(self._saver.release)
         self._stop.connect(self._saver.stop)
         self._saver.saved.connect(self._on_saved)
+        self._saver.skipped.connect(self._on_skipped)
         self._saver.failed.connect(self._on_failed)
         self._saver.undone.connect(self._on_undone)
         self._saver.undo_failed.connect(self._on_undo_failed)
@@ -236,12 +242,22 @@ class CaptureQueue(QObject):
         self.saved.emit(result)
         self._set_pending(self._pending - 1)
 
+    @Slot(object, object)
+    def _on_skipped(self, job: CaptureJob, path: Path) -> None:
+        self._forget(job)
+        self.skipped.emit(job, path)
+        self._set_pending(self._pending - 1)
+
     @Slot(object, str)
     def _on_failed(self, job: CaptureJob, message: str) -> None:
-        if job.id in self._history:
-            self._history.remove(job.id)
+        self._forget(job)
         self.failed.emit(job, message)
         self._set_pending(self._pending - 1)
+
+    def _forget(self, job: CaptureJob) -> None:
+        """Drop a job that created no file, so undo reaches the last real image."""
+        if job.id in self._history:
+            self._history.remove(job.id)
 
     @Slot(object)
     def _on_undone(self, result: CaptureResult) -> None:

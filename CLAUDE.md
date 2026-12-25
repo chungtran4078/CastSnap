@@ -108,7 +108,7 @@ hotkey = "1"
 3. **Lấy timestamp ngay khi bấm**, trước mọi xử lý khác. Ưu tiên timestamp của frame đang hiển thị hơn `player.position()`. Khi đang phát, thời điểm chụp = timestamp + `offset_ms`, không nhỏ hơn 0. Khi video dừng thì không cộng `offset_ms`, vì người dùng đã chọn đúng frame.
 4. **Tìm frame theo PTS**: seek về keyframe trước đó rồi giải mã tới frame cuối cùng có PTS <= thời điểm chụp. Không tính bằng `số frame / fps` vì video có thể có fps thay đổi. Chú ý `start_time` của stream có thể khác 0.
 5. **Không chặn luồng giao diện.** Giải mã và lưu ảnh chạy ở thread nền, có hàng đợi; bấm nhanh liên tiếp không được mất ảnh. Chỉ cập nhật widget qua signal.
-6. **Không ghi đè ảnh.** Trùng tên file thì thêm `_2`, `_3`...
+6. **Không ghi đè ảnh, không lưu ảnh trùng.** Trùng tên file mà khác nội dung thì thêm `_2`, `_3`... Cùng frame, cùng vùng, cùng nhân vật (nội dung file giống hệt) thì không lưu thêm mà báo cho người dùng.
 7. **Không tự xóa dữ liệu người dùng.** Xóa nhân vật thì giữ nguyên thư mục ảnh. Hoàn tác thì chuyển ảnh vào Thùng rác.
 8. **Tên thư mục an toàn trên mọi hệ điều hành**: giữ tiếng Việt có dấu, chuẩn hóa Unicode NFC, thay ký tự `<>:"/\|?*`, bỏ dấu chấm/khoảng trắng ở cuối, tránh tên dành riêng của Windows (`CON`, `NUL`...). Hai nhân vật không được chung thư mục, so sánh không phân biệt hoa thường.
 9. **Ghi `project.toml` an toàn**: ghi file tạm rồi thay thế bằng `os.replace`. File lỗi cú pháp thì báo lỗi, không ghi đè.

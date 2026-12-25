@@ -124,13 +124,59 @@ def test_rapid_presses_lose_nothing(qtbot, window: MainWindow, root: Path) -> No
     open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
     start(window, "Lan", "Minh")
     window.player.toggle()
-    for _ in range(20):
+    pressed = set()
+    for _ in range(40):
+        pressed.add(window.view.shown_us // 40_000)
         QTest.keyClick(window, Qt.Key.Key_1)
         QTest.keyClick(window, Qt.Key.Key_2)
         QTest.qWait(5)
     wait_saved(qtbot, window)
-    assert len(list((root / "Lan").iterdir())) == 20
-    assert len(list((root / "Minh").iterdir())) == 20
+    assert len(pressed) > 1
+    # Every frame is there, and only once however often it was requested.
+    for name in ("Lan", "Minh"):
+        frames = [saved_index(path) for path in (root / name).iterdir()]
+        assert sorted(frames) == sorted(pressed)
+
+
+def test_same_frame_is_saved_once(qtbot, window: MainWindow, root: Path, trash: Path) -> None:
+    open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
+    start(window, "Lan", "Minh")
+    show_frame(qtbot, window, 5)
+    for _ in range(4):
+        QTest.keyClick(window, Qt.Key.Key_1)
+    wait_saved(qtbot, window)
+    assert [path.name for path in (root / "Lan").iterdir()] == ["a_00-00-00-200.png"]
+    assert window.panel.button("Lan").count == 1
+    assert window._lanes["Lan"].times_us == [200_000]
+    assert "a_00-00-00-200.png" in window.toast.text()
+
+    # Another character may appear in the same frame.
+    QTest.keyClick(window, Qt.Key.Key_2)
+    wait_saved(qtbot, window)
+    assert window.panel.button("Minh").count == 1
+
+    # Undo skips the presses that saved nothing, and the frame can be taken again.
+    window.panel.undo_button.click()
+    window.panel.undo_button.click()
+    wait_saved(qtbot, window)
+    assert not list((root / "Lan").iterdir())
+    assert not window.queue.can_undo
+    QTest.keyClick(window, Qt.Key.Key_1)
+    wait_saved(qtbot, window)
+    assert window.panel.button("Lan").count == 1
+
+
+def test_another_region_of_the_same_frame_is_saved(qtbot, window: MainWindow, root: Path) -> None:
+    open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
+    start(window, "Lan")
+    QTest.keyClick(window, Qt.Key.Key_1)
+    window._project.capture.mode = "region"
+    window._region = Region(0, 0, 100, 80)
+    QTest.keyClick(window, Qt.Key.Key_1)
+    QTest.keyClick(window, Qt.Key.Key_1)
+    wait_saved(qtbot, window)
+    names = sorted(path.name for path in (root / "Lan").iterdir())
+    assert names == ["a_00-00-00-000.png", "a_00-00-00-000_2.png"]
 
 
 def test_offset_applies_while_playing(qtbot, window: MainWindow, root: Path) -> None:
@@ -276,12 +322,13 @@ def test_failed_capture_is_reported(qtbot, window: MainWindow, root: Path) -> No
 
 def test_closing_waits_for_queued_images(qtbot, window: MainWindow, root: Path) -> None:
     open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
-    start(window, "Lan")
-    for _ in range(5):
-        QTest.keyClick(window, Qt.Key.Key_1)
+    names = ("Lan", "Minh", "Hoa", "Nam", "Mai")
+    start(window, *names)
+    for key in (Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4, Qt.Key.Key_5):
+        QTest.keyClick(window, key)
     window.close()
     qtbot.waitUntil(lambda: not window.isVisible())
-    assert len(list((root / "Lan").iterdir())) == 5
+    assert all(len(list((root / name).iterdir())) == 1 for name in names)
 
 
 def test_reopening_restores_everything(

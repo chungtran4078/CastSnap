@@ -223,14 +223,20 @@ def crop(frame: Frame, region: Region) -> Frame:
     return Frame(frame.time_us, np.ascontiguousarray(frame.pixels[rows, columns]))
 
 
-def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -> Path:
-    """Save under ``folder``, adding ``_2``, ``_3``... instead of overwriting."""
+def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -> tuple[Path, bool]:
+    """Save under ``folder`` and return the path and whether a file was created.
+
+    A different image of the same name gets ``_2``, ``_3``... instead of being overwritten.
+    An identical one is kept as it is: encoding is deterministic, so equal bytes mean the
+    same frame and region.
+    """
     buffer = io.BytesIO()
     image = Image.fromarray(pixels)
     if image_format == "jpg":
         image.save(buffer, "JPEG", quality=JPEG_QUALITY, subsampling=0)
     else:
         image.save(buffer, "PNG", compress_level=3)
+    data = buffer.getvalue()
     try:
         folder.mkdir(parents=True, exist_ok=True)
         for name in numbered(stem):
@@ -239,14 +245,21 @@ def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -
                 # Exclusive mode makes "does it exist?" and "create it" one step.
                 stream = open(path, "xb")  # noqa: SIM115
             except FileExistsError:
+                if _has_content(path, data):
+                    return path, False
                 continue
             try:
                 with stream:
-                    stream.write(buffer.getbuffer())
+                    stream.write(data)
             except OSError:
                 path.unlink(missing_ok=True)
                 raise
-            return path
+            return path, True
     except OSError as error:
         raise CaptureError(f'Không lưu được ảnh vào "{folder.name}": {_reason(error)}') from error
     raise AssertionError("numbered() never ends")
+
+
+def _has_content(path: Path, data: bytes) -> bool:
+    # The size alone settles most cases without reading the file.
+    return path.is_file() and path.stat().st_size == len(data) and path.read_bytes() == data

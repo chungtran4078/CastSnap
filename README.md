@@ -19,6 +19,8 @@ uv run castsnap
 
 Mỗi vạch màu trên dòng thời gian là một ảnh đã chụp, mỗi nhân vật một hàng.
 
+Bấm lại cùng một frame cho cùng một nhân vật thì app không lưu thêm ảnh trùng. Đổi vùng chụp hoặc chọn nhân vật khác thì vẫn lưu.
+
 | Phím | Việc |
 | --- | --- |
 | `1`-`9` | Chụp cho nhân vật |
