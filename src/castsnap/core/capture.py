@@ -204,6 +204,11 @@ class VideoSource:
             raise VideoError(f"Không đọc được video {self.path.name}: {_reason(error)}") from error
 
 
+def capture_time(shown_us: int, offset_ms: int) -> int:
+    """Apply the reaction delay to the time of the frame on screen."""
+    return max(0, shown_us + offset_ms * 1000)
+
+
 def _reason(error: Exception) -> str:
     return getattr(error, "strerror", None) or str(error)
 

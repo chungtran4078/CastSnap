@@ -127,7 +127,7 @@ class Project:
             raise read.error("characters.hotkey", f"phím {hotkey} bị dùng hai lần")
         self.characters.append(Character(name, folder, hotkey))
 
-    def _store(self, document: MutableMapping[str, Any]) -> None:
+    def _store(self, document: tomlkit.TOMLDocument) -> None:
         _assign(document, "version", FORMAT_VERSION)
         capture = _subtable(document, "capture")
         _assign(capture, "mode", self.capture.mode)
@@ -140,7 +140,7 @@ class Project:
         _assign(video, "last_position_ms", self.video.last_position_ms)
         self._store_characters(document)
 
-    def _store_characters(self, document: MutableMapping[str, Any]) -> None:
+    def _store_characters(self, document: tomlkit.TOMLDocument) -> None:
         existing = document.get("characters")
         if not isinstance(existing, AoT):
             # Missing, or an inline array, which cannot hold [[characters]] tables.
@@ -148,6 +148,7 @@ class Project:
                 del document["characters"]
             if not self.characters:
                 return
+            document.add(tomlkit.nl())
             existing = tomlkit.aot()
             document["characters"] = existing
             existing = document["characters"]
