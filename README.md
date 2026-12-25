@@ -1,6 +1,16 @@
-# CastSnap
+<p align="center">
+  <img src="src/castsnap/assets/icon.svg" width="128" alt="CastSnap logo">
+</p>
 
-A desktop app that captures frames from any video and sorts them into one folder per character.
+<h1 align="center">CastSnap</h1>
+
+<p align="center">
+  A desktop app that captures frames from any video and sorts them into one folder per character.
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="900" alt="CastSnap with a video open, a capture button for each of three characters, and colored marks on the timeline for the captured images">
+</p>
 
 ## Run
 
