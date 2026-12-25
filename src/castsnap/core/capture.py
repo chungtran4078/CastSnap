@@ -1,0 +1,247 @@
+"""Find a frame by timestamp in the source video, crop it and save it.
+
+Times are microseconds from the container's ``start_time``. That is the clock used by
+``QVideoFrame.startTime()``, also for files whose timestamps do not begin at zero.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+from collections.abc import Iterator
+from dataclasses import dataclass
+from fractions import Fraction
+from pathlib import Path
+from types import TracebackType
+from typing import Self
+
+import av
+import numpy as np
+from av.video.reformatter import Colorspace
+from PIL import Image
+
+from castsnap.core.errors import CaptureError, VideoError
+from castsnap.core.geometry import Region, Size, clamp_region
+from castsnap.core.naming import numbered
+
+JPEG_QUALITY = 95
+
+# Frame times are compared in microseconds; allow for the player rounding differently.
+_ROUNDING_US = 1
+# Some indexes point past the requested time. Retry from further back, then from the start.
+_SEEK_BACK_US = (0, 2_000_000, 15_000_000)
+_COLORSPACE_UNSPECIFIED = 2
+
+
+@dataclass(frozen=True, slots=True)
+class Frame:
+    """A decoded picture with rotation applied."""
+
+    time_us: int
+    pixels: np.ndarray
+
+    @property
+    def size(self) -> Size:
+        return self.pixels.shape[1], self.pixels.shape[0]
+
+
+class VideoSource:
+    """An open video file. Not thread-safe: use one instance per thread."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        try:
+            self._container = av.open(str(path))
+        except (av.FFmpegError, OSError) as error:
+            raise VideoError(f"Không mở được video {path.name}: {_reason(error)}") from error
+        if not self._container.streams.video:
+            self._container.close()
+            raise VideoError(f"{path.name} không có hình ảnh để chụp.")
+        self._stream = self._container.streams.video[0]
+        self._stream.codec_context.thread_type = "AUTO"
+        # PyAV has its own rational type, without floor division.
+        base = self._stream.time_base
+        self._time_base = Fraction(base.numerator, base.denominator)
+        self._origin_us = self._container.start_time or 0
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._container.close()
+
+    def frame_at(self, time_us: int) -> Frame:
+        """Return the last frame with a timestamp at or before ``time_us``.
+
+        A time before the first frame gives the first frame.
+        """
+        target = max(0, time_us) + _ROUNDING_US
+        first: av.VideoFrame | None = None
+        with self._reading():
+            for start in self._seek_points(target):
+                found: av.VideoFrame | None = None
+                for frame in self._decode_from(start):
+                    if self._time_of(frame) > target:
+                        first = frame
+                        break
+                    found = frame
+                if found is not None:
+                    return self._convert(found)
+            if first is not None:
+                return self._convert(first)
+        raise VideoError(f"Không tìm thấy frame nào trong {self.path.name} tại thời điểm này.")
+
+    def step(self, time_us: int, count: int) -> int:
+        """Return the time ``count`` frames after (or before, if negative) ``time_us``.
+
+        Only packets are read, so this is fast. Stops at the first and last frame.
+        """
+        current = time_us
+        with self._reading():
+            for _ in range(abs(count)):
+                neighbour = self._next(current) if count > 0 else self._previous(current)
+                if neighbour is None:
+                    break
+                current = neighbour
+        return current
+
+    def _next(self, time_us: int) -> int | None:
+        after = time_us + _ROUNDING_US
+        best: int | None = None
+        for shown, decoded in self._packets_from(time_us):
+            if shown > after and (best is None or shown < best):
+                best = shown
+            # Packets come in decode order: nothing later can be shown before ``decoded``.
+            if best is not None and decoded is not None and decoded >= best:
+                break
+        return best
+
+    def _previous(self, time_us: int) -> int | None:
+        before = time_us - _ROUNDING_US
+        for start in self._seek_points(before - 1):
+            best: int | None = None
+            for shown, decoded in self._packets_from(start):
+                if shown < before and (best is None or shown > best):
+                    best = shown
+                if decoded is not None and decoded >= before:
+                    break
+            if best is not None:
+                return best
+        return None
+
+    def _packets_from(self, time_us: int | None) -> Iterator[tuple[int, int | None]]:
+        self._seek(time_us)
+        for packet in self._container.demux(self._stream):
+            # AVI stores no PTS, only the decode time.
+            pts = packet.pts if packet.pts is not None else packet.dts
+            if pts is not None:
+                decoded = None if packet.dts is None else self._to_us(packet.dts)
+                yield self._to_us(pts), decoded
+
+    def _decode_from(self, time_us: int | None) -> Iterator[av.VideoFrame]:
+        self._seek(time_us)
+        for frame in self._container.decode(self._stream):
+            if self._pts_of(frame) is not None:
+                yield frame
+
+    @staticmethod
+    def _seek_points(target: int) -> Iterator[int | None]:
+        for back in _SEEK_BACK_US:
+            if target - back > 0:
+                yield target - back
+        yield None
+
+    def _seek(self, time_us: int | None) -> None:
+        """Seek to the keyframe at or before ``time_us``, or to the start for ``None``."""
+        if time_us is not None:
+            offset = Fraction(time_us + self._origin_us, 1_000_000) // self._time_base
+            # An index without an earlier keyframe refuses the seek: use the start instead.
+            with contextlib.suppress(av.FFmpegError):
+                self._container.seek(offset, stream=self._stream, backward=True)
+                return
+        start = self._stream.start_time or 0
+        try:
+            self._container.seek(min(0, start), stream=self._stream, backward=True)
+        except av.FFmpegError:
+            self._container.seek(start, stream=self._stream, backward=True)
+
+    @staticmethod
+    def _pts_of(frame: av.VideoFrame) -> int | None:
+        # AVI and raw streams may lack a PTS; FFmpeg then estimates one.
+        return frame.pts if frame.pts is not None else frame.best_effort_timestamp
+
+    def _time_of(self, frame: av.VideoFrame) -> int:
+        pts = self._pts_of(frame)
+        assert pts is not None
+        return self._to_us(pts)
+
+    def _to_us(self, pts: int) -> int:
+        return int(pts * self._time_base * 1_000_000 // 1) - self._origin_us
+
+    def _convert(self, frame: av.VideoFrame) -> Frame:
+        colorspace = None
+        if frame.colorspace == _COLORSPACE_UNSPECIFIED:
+            # Same guess as video players: HD is BT.709, SD is BT.601.
+            colorspace = Colorspace.ITU709 if frame.height > 576 else Colorspace.ITU601
+        pixels = frame.to_ndarray(format="rgb24", src_colorspace=colorspace)
+        # ``rotation`` is counterclockwise, like numpy's rot90.
+        turns = round(frame.rotation / 90) % 4
+        return Frame(max(0, self._time_of(frame)), np.ascontiguousarray(np.rot90(pixels, turns)))
+
+    @contextlib.contextmanager
+    def _reading(self) -> Iterator[None]:
+        try:
+            yield
+        except (av.FFmpegError, OSError) as error:
+            raise VideoError(f"Không đọc được video {self.path.name}: {_reason(error)}") from error
+
+
+def _reason(error: Exception) -> str:
+    return getattr(error, "strerror", None) or str(error)
+
+
+def crop(frame: Frame, region: Region) -> Frame:
+    """Cut ``region`` out of a frame."""
+    inside = clamp_region(region, frame.size)
+    if inside is None:
+        raise CaptureError("Vùng chọn nằm ngoài khung hình. Hãy chọn lại vùng.")
+    rows = slice(inside.y, inside.y + inside.height)
+    columns = slice(inside.x, inside.x + inside.width)
+    return Frame(frame.time_us, np.ascontiguousarray(frame.pixels[rows, columns]))
+
+
+def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -> Path:
+    """Save under ``folder``, adding ``_2``, ``_3``... instead of overwriting."""
+    buffer = io.BytesIO()
+    image = Image.fromarray(pixels)
+    if image_format == "jpg":
+        image.save(buffer, "JPEG", quality=JPEG_QUALITY, subsampling=0)
+    else:
+        image.save(buffer, "PNG", compress_level=3)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in numbered(stem):
+            path = folder / f"{name}.{image_format}"
+            try:
+                # Exclusive mode makes "does it exist?" and "create it" one step.
+                stream = open(path, "xb")  # noqa: SIM115
+            except FileExistsError:
+                continue
+            try:
+                with stream:
+                    stream.write(buffer.getbuffer())
+            except OSError:
+                path.unlink(missing_ok=True)
+                raise
+            return path
+    except OSError as error:
+        raise CaptureError(f'Không lưu được ảnh vào "{folder.name}": {_reason(error)}') from error
+    raise AssertionError("numbered() never ends")
