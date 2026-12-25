@@ -18,9 +18,9 @@ from PySide6.QtWidgets import QWidget
 from castsnap.ui import theme
 from castsnap.ui.icons import app_mark
 
-MARK_HEIGHT = 104
+MARK_HEIGHT = 76
 TEXT_SIZE = 64
-GAP = 26
+GAP = 20
 # Let the window settle first, or the start of the movement is lost.
 DELAY_MS = 350
 DURATION_MS = 900
