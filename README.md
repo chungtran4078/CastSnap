@@ -61,3 +61,15 @@ Chạy trên chính hệ điều hành cần đóng gói; kết quả nằm tron
 ```bash
 uv run pyinstaller --noconfirm castsnap.spec
 ```
+
+GitHub Actions tự đóng gói cho macOS (chip Apple), Windows và Linux. Để phát hành, sửa số phiên bản trong `src/castsnap/__init__.py`, commit, rồi gắn tag trùng số đó:
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+Khi chạy xong, bản phát hành nằm ở dạng nháp trong mục Releases để kiểm tra trước khi công bố.

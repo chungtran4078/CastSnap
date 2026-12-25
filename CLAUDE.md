@@ -55,6 +55,7 @@ src/castsnap/
   capture_queue.py     # hàng đợi chụp phía giao diện, hoàn tác
 packaging/
   build_icons.py       # tạo castsnap.icns và castsnap.ico từ SVG
+  smoke_test.py        # mở app đã đóng gói để chắc là không thiếu file
 tests/
   video_factory.py     # tạo video test, mỗi frame mang số thứ tự
   window_tools.py      # thao tác dùng chung khi test cửa sổ
@@ -151,4 +152,10 @@ region = [320, 180, 400, 600]    # khung riêng; thiếu = dùng phạm vi chung
 
 ## Đóng gói
 
-PyInstaller không build chéo: bản nào phải build trên hệ điều hành đó. Khi cần nhiều nền tảng thì dùng GitHub Actions.
+PyInstaller không build chéo: bản nào phải build trên hệ điều hành đó. `.github/workflows/ci.yml` lo việc này:
+
+- Push lên `main` và pull request: lint, rồi test trên macOS, Windows, Linux.
+- Tag `v*`: test, đóng gói cả ba bản, tạo bản phát hành **nháp** trên GitHub Releases.
+- Chạy tay ("Run workflow"): đóng gói thử, không phát hành.
+
+Số phiên bản chỉ nằm ở `src/castsnap/__init__.py`; tag phải khớp với nó (`0.2.0` thì tag là `v0.2.0`). Action được ghim theo SHA; khi nâng cấp thì sửa cả SHA lẫn chú thích phiên bản. App chưa ký, nên macOS và Windows sẽ cảnh báo khi mở lần đầu.

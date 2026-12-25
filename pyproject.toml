@@ -1,6 +1,6 @@
 [project]
 name = "castsnap"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Capture video frames and sort them into one folder per character"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -26,6 +26,9 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/castsnap/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/castsnap"]

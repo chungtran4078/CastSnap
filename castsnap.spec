@@ -1,6 +1,8 @@
 # PyInstaller recipe. Build on each target system: uv run pyinstaller castsnap.spec
 import sys
 
+from castsnap import __version__
+
 analysis = Analysis(
     ["src/castsnap/app.py"],
     pathex=["src"],
@@ -30,7 +32,7 @@ if sys.platform == "darwin":
         bundle_identifier="io.github.chungtran4078.castsnap",
         info_plist={
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": __version__,
             # Lets macOS show its own dialogs in these languages.
             "CFBundleLocalizations": ["en", "vi", "ru", "ja", "zh-Hans"],
         },

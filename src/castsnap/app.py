@@ -20,11 +20,19 @@ from castsnap.ui.main_window import MainWindow
 from castsnap.ui.theme import apply_theme
 
 
+def open_settings() -> QSettings:
+    """Return the user's settings, or those in a file given for testing the app."""
+    file = os.environ.get("CASTSNAP_SETTINGS")
+    if file:
+        return QSettings(file, QSettings.Format.IniFormat)
+    return QSettings("CastSnap", "CastSnap")
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("CastSnap")
     app.setApplicationVersion(__version__)
-    settings = QSettings("CastSnap", "CastSnap")
+    settings = open_settings()
     use_language(initial_language(settings))
     app.setWindowIcon(app_icon())
     apply_theme(app)
