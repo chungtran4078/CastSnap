@@ -1,75 +1,75 @@
 # CastSnap
 
-App desktop chụp frame từ video và xếp sẵn vào thư mục của từng nhân vật.
+A desktop app that captures frames from any video and sorts them into one folder per character.
 
-## Chạy
+## Run
 
-Cần [uv](https://docs.astral.sh/uv/). Trong thư mục này:
+You need [uv](https://docs.astral.sh/uv/). In this folder:
 
 ```bash
 uv sync
 uv run castsnap
 ```
 
-## Dùng
+## Use
 
-1. Chọn thư mục project. Thư mục chưa có project sẽ được tạo mới.
-2. Mở video, nhập tên các nhân vật, rồi bấm **Bắt đầu**.
-3. Bấm nút của nhân vật, hoặc phím 1-9, để lưu frame đang hiển thị.
+1. Choose a project folder. A folder without a project gets a new one.
+2. Open a video, enter the names of the characters, then press **Start**.
+3. Press a character's button, or a key from 1 to 9, to save the frame on screen.
 
-Mỗi vạch màu trên dòng thời gian là một ảnh đã chụp, mỗi nhân vật một hàng.
+Each colored mark on the timeline is a captured image, with one row per character.
 
-Bấm lại cùng một frame cho cùng một nhân vật thì app không lưu thêm ảnh trùng. Đổi vùng chụp hoặc chọn nhân vật khác thì vẫn lưu.
+Capturing the same frame again for the same character does not save a duplicate. With a different capture area or another character, the image is saved.
 
-| Phím | Việc |
+| Key | Action |
 | --- | --- |
-| `1`-`9` | Chụp cho nhân vật |
-| `Space` | Phát, dừng |
-| `,` `.` | Lùi, tiến một frame |
-| `←` `→` | Lùi, tiến 5 giây |
-| `[` `]` | Phát chậm hơn, nhanh hơn |
-| `M` | Tắt, bật tiếng |
-| `Ctrl+Z` (`Cmd+Z`) | Chuyển ảnh vừa chụp vào Thùng rác |
+| `1`-`9` | Capture for a character |
+| `Space` | Play, pause |
+| `,` `.` | Back, forward one frame |
+| `←` `→` | Back, forward 5 seconds |
+| `[` `]` | Play slower, faster |
+| `M` | Mute, unmute |
+| `Ctrl+Z` (`Cmd+Z`) | Move the last capture to the Trash |
 
-**Bù trễ** chỉ áp dụng khi video đang phát. Số âm lấy frame sớm hơn lúc bấm. Khi video dừng, ảnh lưu đúng frame đang hiển thị.
+**Offset** makes up for reaction time and only applies while the video is playing. A negative number takes a frame from before the key press. While the video is paused, the image is exactly the frame on screen.
 
-## Khung riêng cho từng nhân vật
+## A capture area for each character
 
-Trong danh sách nhân vật, bấm biểu tượng cắt khung rồi kéo chuột trên video. Nhân vật có khung riêng luôn được chụp theo khung đó; nhân vật khác dùng phạm vi chung. Bấm `Esc` khi vẽ xong.
+In the character list, press the crop icon, then drag on the video. A character with its own area is always captured with that area; the others use the common one. Press `Esc` when you are done drawing.
 
-## Tự động chụp
+## Automatic capture
 
-Ở mục **Tự chụp**, chọn **Mỗi frame** hoặc **Theo giây** (ví dụ mỗi 500 ms). Sau đó chỉ cần bấm phát: app tự chụp cho mọi nhân vật đang bật biểu tượng tự chụp. Dừng video thì ngừng chụp, phát lại thì chụp tiếp. Hoàn tác sẽ gỡ toàn bộ ảnh của lần phát gần nhất.
+Under **Auto**, choose **Every frame** or **Interval** (for example every 500 ms). Then just press play: the app captures for every character whose auto capture icon is on. It stops when you pause and continues when you play again. Undo removes all the images of the last stretch of playback.
 
-Chụp mỗi frame tốn nhiều ổ đĩa: video 1080p lưu PNG toàn khung có thể tới vài GB mỗi phút. Dùng khung riêng hoặc JPG để giảm.
+Capturing every frame takes a lot of disk space: full-frame PNG images of a 1080p video can reach several GB per minute. Use smaller capture areas or JPG to reduce this.
 
-## Ngôn ngữ
+## Languages
 
-Tiếng Anh, Việt, Nga, Nhật và Trung giản thể. Đổi ở góc trên màn hình chào hoặc trong menu **Ngôn ngữ**.
+English, Vietnamese, Russian, Japanese and Simplified Chinese. Change it in the top corner of the welcome screen or in the **Language** menu.
 
-## Phát triển
+## Development
 
 ```bash
 uv run pytest
 uv run ruff check .
 ```
 
-## Đóng gói
+## Packaging
 
-Chạy trên chính hệ điều hành cần đóng gói; kết quả nằm trong `dist/`.
+Run this on the system you are packaging for; the result is in `dist/`.
 
 ```bash
 uv run pyinstaller --noconfirm castsnap.spec
 ```
 
-GitHub Actions tự đóng gói cho macOS (chip Apple), Windows và Linux. Để phát hành, sửa số phiên bản trong `src/castsnap/__init__.py`, commit, rồi gắn tag trùng số đó:
+GitHub Actions packages the app for macOS (Apple silicon), Windows and Linux. To release, change the version number in `src/castsnap/__init__.py`, commit, then push a tag with the same number, for example for version 0.2.0:
 
 ```bash
-git tag v0.1.0
+git tag v0.2.0
 ```
 
 ```bash
-git push origin v0.1.0
+git push origin v0.2.0
 ```
 
-Khi chạy xong, bản phát hành nằm ở dạng nháp trong mục Releases để kiểm tra trước khi công bố.
+When the run is done, the release is a draft under Releases, so that you can check it before publishing.
