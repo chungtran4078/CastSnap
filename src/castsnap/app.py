@@ -13,6 +13,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from castsnap import __version__
+from castsnap.ui.icons import app_icon
 from castsnap.ui.main_window import MainWindow
 from castsnap.ui.theme import apply_theme
 
@@ -21,6 +22,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("CastSnap")
     app.setApplicationVersion(__version__)
+    app.setWindowIcon(app_icon())
     apply_theme(app)
     window = MainWindow(QSettings("CastSnap", "CastSnap"))
     window.show()

@@ -44,7 +44,10 @@ src/castsnap/
     timeline.py        # thanh tua, vạch màu cho mỗi ảnh đã chụp
     character_panel.py # sửa nhân vật, nút chụp, cài đặt chụp
     welcome.py, widgets.py, icons.py, theme.py
+  assets/              # logo SVG: icon.svg, icon-small.svg (cho cỡ 32 px trở xuống)
   workers.py           # thread chụp ảnh và thread đọc video
+packaging/
+  build_icons.py       # tạo castsnap.icns và castsnap.ico từ SVG
 tests/
   video_factory.py     # tạo video test, mỗi frame mang số thứ tự
 ```
@@ -59,6 +62,8 @@ tests/
 ## Giao diện
 
 Khung app chỉ dùng xám trung tính để không làm sai cảm nhận màu của video. Màu chỉ có một nghĩa: nhân vật. Màu và cỡ chữ lấy từ `theme.py`.
+
+Logo là hình người ghép từ các vạch trên dòng thời gian. Sửa SVG trong `assets/` xong phải chạy `uv run python packaging/build_icons.py`.
 
 ## Chức năng
 

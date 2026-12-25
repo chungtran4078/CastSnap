@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from castsnap import workers
 from castsnap.core.geometry import Region
 from castsnap.core.project import Project
+from castsnap.ui.icons import APP_ICON_SIZES, app_icon, app_icon_pixmap, app_mark
 from castsnap.ui.main_window import MainWindow
 from video_factory import make_video, read_index, set_rotation_90_cw
 
@@ -390,3 +391,13 @@ def test_playing_again_after_the_end(qtbot, window: MainWindow, root: Path) -> N
     qtbot.waitUntil(lambda: not window.player.is_playing)
     window.player.toggle()
     qtbot.waitUntil(lambda: window.view.shown_us < 1_000_000)
+
+
+def test_app_icon_is_drawn_at_every_size(qapp) -> None:
+    # A missing or broken SVG would give an empty picture without raising.
+    assert len(app_icon().availableSizes()) == len(APP_ICON_SIZES)
+    for size in APP_ICON_SIZES:
+        assert app_icon_pixmap(size).toImage().pixelColor(size // 2, size // 2).alpha() == 255
+    mark = app_mark(100, 2.0)
+    assert mark.height() == 200
+    assert mark.toImage().pixelColor(mark.width() // 2, 10).name() == "#ff8068"

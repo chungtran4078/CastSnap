@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 from functools import cache
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from castsnap.ui import theme
+
+ASSETS = Path(__file__).parent.parent / "assets"
+APP_ICON_SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
+# Thin lanes blur together below this size, so a simpler drawing takes over.
+_SMALL_ICON = 32
+# Where the tile is in icon.svg.
+_TILE = QRectF(100, 100, 824, 824)
 
 _FILLED = {
     "play": '<path d="M7 4.6v14.8a.9.9 0 0 0 1.4.75l11.2-7.4a.9.9 0 0 0 0-1.5L8.4 3.85A.9.9 0 0 0 7 4.6z"/>',  # noqa: E501
@@ -50,3 +58,43 @@ def icon(name: str, colour: str = theme.TEXT, size: int = 20) -> QIcon:
         pixmap.setDevicePixelRatio(scale)
         result.addPixmap(pixmap)
     return result
+
+
+def app_icon_pixmap(size: int, *, trim: bool = False) -> QPixmap:
+    """Draw the application icon; ``trim`` removes the margin around a large tile."""
+    if size <= _SMALL_ICON:
+        # Its margin is one pixel at most, and removing it would blur the lanes.
+        return _draw(QSvgRenderer(str(ASSETS / "icon-small.svg")), size, size)
+    renderer = QSvgRenderer(str(ASSETS / "icon.svg"))
+    if trim:
+        renderer.setViewBox(_TILE)
+    return _draw(renderer, size, size)
+
+
+@cache
+def app_icon() -> QIcon:
+    result = QIcon()
+    for size in APP_ICON_SIZES:
+        result.addPixmap(app_icon_pixmap(size))
+    return result
+
+
+def app_mark(height: int, scale: float) -> QPixmap:
+    """Draw the icon's figure without its tile, for use on the app's own background."""
+    renderer = QSvgRenderer(str(ASSETS / "icon.svg"))
+    bounds = renderer.boundsOnElement("mark")
+    pixels = round(height * scale)
+    pixmap = _draw(renderer, round(pixels * bounds.width() / bounds.height()), pixels, "mark")
+    pixmap.setDevicePixelRatio(scale)
+    return pixmap
+
+
+def _draw(renderer: QSvgRenderer, width: int, height: int, element: str | None = None) -> QPixmap:
+    pixmap = QPixmap(width, height)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    with QPainter(pixmap) as painter:
+        if element is None:
+            renderer.render(painter, QRectF(pixmap.rect()))
+        else:
+            renderer.render(painter, element, QRectF(pixmap.rect()))
+    return pixmap

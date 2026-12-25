@@ -4,40 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from castsnap.ui import theme
+from castsnap.ui.icons import app_mark
 from castsnap.ui.widgets import label, push_button
 
-# Position and lane of each mark: scenes in which one or more characters appear.
-_MARKS = (
-    (0.02, 0), (0.05, 0), (0.09, 2), (0.13, 0), (0.15, 2), (0.24, 1), (0.27, 1), (0.31, 3),
-    (0.34, 1), (0.36, 3), (0.45, 0), (0.48, 4), (0.52, 4), (0.55, 0), (0.63, 2), (0.66, 2),
-    (0.68, 1), (0.77, 3), (0.80, 4), (0.83, 3), (0.90, 0), (0.93, 1), (0.95, 2), (0.98, 4),
-)  # fmt: skip
-
-
-class _Strip(QWidget):
-    """The timeline marks as a brand image: one lane and colour per character."""
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(520, 74)
-
-    def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
-        # An unfinished painter crashes Qt, so end it even when painting fails.
-        with QPainter(self) as painter:
-            self._paint(painter)
-
-    def _paint(self, painter: QPainter) -> None:
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        lane = self.height() / 5
-        for position, row in _MARKS:
-            painter.setBrush(QColor(theme.CHARACTER_COLOURS[row]))
-            x = position * (self.width() - 6)
-            painter.drawRoundedRect(QRectF(x, row * lane, 6, lane - 3), 2, 2)
+MARK_HEIGHT = 104
 
 
 class WelcomePage(QWidget):
@@ -53,9 +27,9 @@ class WelcomePage(QWidget):
         content = QVBoxLayout(column)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
-        strip = _Strip()
-        strip.setFixedHeight(74)
-        content.addWidget(strip)
+        mark = QLabel()
+        mark.setPixmap(app_mark(MARK_HEIGHT, QGuiApplication.primaryScreen().devicePixelRatio()))
+        content.addWidget(mark)
         content.addSpacing(28)
         content.addWidget(label("CastSnap", "hero"))
         content.addSpacing(4)
