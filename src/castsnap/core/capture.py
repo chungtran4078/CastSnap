@@ -23,6 +23,7 @@ from PIL import Image
 from castsnap.core.errors import CaptureError, VideoError
 from castsnap.core.geometry import Region, Size, clamp_region
 from castsnap.core.naming import numbered
+from castsnap.i18n import tr
 
 JPEG_QUALITY = 95
 
@@ -53,10 +54,12 @@ class VideoSource:
         try:
             self._container = av.open(str(path))
         except (av.FFmpegError, OSError) as error:
-            raise VideoError(f"Không mở được video {path.name}: {_reason(error)}") from error
+            raise VideoError(
+                tr("error.video_open", name=path.name, reason=_reason(error))
+            ) from error
         if not self._container.streams.video:
             self._container.close()
-            raise VideoError(f"{path.name} không có hình ảnh để chụp.")
+            raise VideoError(tr("error.video_no_picture", name=path.name))
         self._stream = self._container.streams.video[0]
         self._stream.codec_context.thread_type = "AUTO"
         # PyAV has its own rational type, without floor division.
@@ -97,7 +100,7 @@ class VideoSource:
                     return self._convert(found)
             if first is not None:
                 return self._convert(first)
-        raise VideoError(f"Không tìm thấy frame nào trong {self.path.name} tại thời điểm này.")
+        raise VideoError(tr("error.no_frame", name=self.path.name))
 
     def step(self, time_us: int, count: int) -> int:
         """Return the time ``count`` frames after (or before, if negative) ``time_us``.
@@ -201,7 +204,9 @@ class VideoSource:
         try:
             yield
         except (av.FFmpegError, OSError) as error:
-            raise VideoError(f"Không đọc được video {self.path.name}: {_reason(error)}") from error
+            raise VideoError(
+                tr("error.video_read", name=self.path.name, reason=_reason(error))
+            ) from error
 
 
 def capture_time(shown_us: int, offset_ms: int) -> int:
@@ -217,7 +222,7 @@ def crop(frame: Frame, region: Region) -> Frame:
     """Cut ``region`` out of a frame."""
     inside = clamp_region(region, frame.size)
     if inside is None:
-        raise CaptureError("Vùng chọn nằm ngoài khung hình. Hãy chọn lại vùng.")
+        raise CaptureError(tr("error.region_outside"))
     rows = slice(inside.y, inside.y + inside.height)
     columns = slice(inside.x, inside.x + inside.width)
     return Frame(frame.time_us, np.ascontiguousarray(frame.pixels[rows, columns]))
@@ -256,7 +261,9 @@ def save_image(pixels: np.ndarray, folder: Path, stem: str, image_format: str) -
                 raise
             return path, True
     except OSError as error:
-        raise CaptureError(f'Không lưu được ảnh vào "{folder.name}": {_reason(error)}') from error
+        raise CaptureError(
+            tr("error.image_save", folder=folder.name, reason=_reason(error))
+        ) from error
     raise AssertionError("numbered() never ends")
 
 

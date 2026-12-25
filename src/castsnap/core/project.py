@@ -18,6 +18,7 @@ from tomlkit.items import AoT
 from castsnap.core.errors import ProjectError
 from castsnap.core.geometry import Region
 from castsnap.core.naming import IMAGE_SUFFIXES, name_key, sanitize_name, unique_folder
+from castsnap.i18n import tr
 
 PROJECT_FILE = "castsnap.toml"
 # The name used by the first versions.
@@ -69,7 +70,7 @@ class Project:
     def open(cls, root: Path) -> Project:
         """Load the project in ``root``, creating castsnap.toml if there is none."""
         if not root.is_dir():
-            raise ProjectError(f"Không tìm thấy thư mục project:\n{root}")
+            raise ProjectError(tr("error.project_missing", path=root))
         root = root.resolve()
         project = cls(root)
         _adopt_old_file(root)
@@ -111,24 +112,24 @@ class Project:
         self.characters = []
         entries = document.get("characters", [])
         if not isinstance(entries, list) or not all(isinstance(e, Mapping) for e in entries):
-            raise read.error("characters", "phải là danh sách [[characters]]")
+            raise read.error("characters", tr("problem.character_list"))
         for entry in entries:
             self._load_character(entry, read)
 
     def _load_character(self, entry: Mapping[str, Any], read: _Reader) -> None:
         name = read.text(entry, "characters.name", "").strip()
         if not name:
-            raise read.error("characters.name", "không được để trống")
+            raise read.error("characters.name", tr("problem.empty"))
         folder = read.text(entry, "characters.folder", "") or sanitize_name(name)
         if folder != sanitize_name(folder):
-            raise read.error("characters.folder", f'"{folder}" không phải tên thư mục hợp lệ')
+            raise read.error("characters.folder", tr("problem.folder_name", folder=folder))
         if name_key(folder) in {name_key(taken) for taken in self._taken_folders()}:
-            raise read.error("characters.folder", f'thư mục "{folder}" bị dùng hai lần')
+            raise read.error("characters.folder", tr("problem.folder_twice", folder=folder))
         hotkey = read.text(entry, "characters.hotkey", "")
         if hotkey and hotkey not in HOTKEYS:
-            raise read.error("characters.hotkey", "phải là một phím từ 1 đến 9")
+            raise read.error("characters.hotkey", tr("problem.hotkey"))
         if hotkey and any(other.hotkey == hotkey for other in self.characters):
-            raise read.error("characters.hotkey", f"phím {hotkey} bị dùng hai lần")
+            raise read.error("characters.hotkey", tr("problem.hotkey_twice", key=hotkey))
         self.characters.append(Character(name, folder, hotkey))
 
     def _store(self, document: tomlkit.TOMLDocument) -> None:
@@ -199,7 +200,7 @@ class Project:
     def set_hotkey(self, character: Character, hotkey: str) -> None:
         """Assign a key, swapping with the character that already has it."""
         if hotkey and hotkey not in HOTKEYS:
-            raise ProjectError("Phím tắt phải là một phím từ 1 đến 9.")
+            raise ProjectError(tr("character.hotkey_invalid"))
         for other in self.characters:
             if hotkey and other is not character and other.hotkey == hotkey:
                 other.hotkey = character.hotkey
@@ -208,10 +209,10 @@ class Project:
     def _checked_name(self, name: str, ignore: Character | None = None) -> str:
         name = " ".join(unicodedata.normalize("NFC", name).split())
         if not name:
-            raise ProjectError("Hãy nhập tên nhân vật.")
+            raise ProjectError(tr("character.name_missing"))
         for other in self.characters:
             if other is not ignore and name_key(other.name) == name_key(name):
-                raise ProjectError(f'Đã có nhân vật "{other.name}".')
+                raise ProjectError(tr("character.name_taken", name=other.name))
         return name
 
     def _taken_folders(self, ignore: Character | None = None) -> list[str]:
@@ -230,7 +231,7 @@ class Project:
             return []
         except OSError as error:
             raise ProjectError(
-                f'Không đọc được thư mục "{character.folder}": {error.strerror}'
+                tr("error.folder_read", folder=character.folder, reason=error.strerror)
             ) from error
 
     # --- video path ---------------------------------------------------------
@@ -265,7 +266,7 @@ def _adopt_old_file(root: Path) -> None:
         if re.search(rb"^\[capture\]", old.read_bytes(), re.MULTILINE):
             old.rename(new)
     except OSError as error:
-        raise ProjectError(f"Không đổi được tên {old}: {error.strerror}") from error
+        raise ProjectError(tr("error.file_rename", file=old, reason=error.strerror)) from error
 
 
 def _is_image(entry: os.DirEntry[str]) -> bool:
@@ -283,12 +284,12 @@ class _Reader:
         self._file = file
 
     def error(self, key: str, problem: str) -> ProjectError:
-        return ProjectError(f"{self._file} có giá trị không hợp lệ.\n{key}: {problem}.")
+        return ProjectError(tr("error.value", file=self._file, key=key, problem=problem))
 
     def table(self, document: Mapping[str, Any], key: str) -> Mapping[str, Any]:
         value = document.get(key, {})
         if not isinstance(value, Mapping):
-            raise self.error(key, f"phải là bảng [{key}]")
+            raise self.error(key, tr("problem.table", key=key))
         return value
 
     def _get(self, table: Mapping[str, Any], key: str, default: Any) -> Any:
@@ -298,13 +299,13 @@ class _Reader:
     def text(self, table: Mapping[str, Any], key: str, default: str) -> str:
         value = self._get(table, key, default)
         if not isinstance(value, str):
-            raise self.error(key, "phải là chuỗi trong dấu nháy")
+            raise self.error(key, tr("problem.text"))
         return value
 
     def integer(self, table: Mapping[str, Any], key: str, default: int) -> int:
         value = self._get(table, key, default)
         if not isinstance(value, int) or isinstance(value, bool):
-            raise self.error(key, "phải là số nguyên")
+            raise self.error(key, tr("problem.integer"))
         return value
 
     def choice(
@@ -312,7 +313,8 @@ class _Reader:
     ) -> str:
         value = self._get(table, key, default)
         if value not in choices:
-            raise self.error(key, "phải là " + " hoặc ".join(f'"{item}"' for item in choices))
+            allowed = tr("or").join(f'"{item}"' for item in choices)
+            raise self.error(key, tr("problem.choice", choices=allowed))
         return value
 
     def region(self, table: Mapping[str, Any], key: str) -> Region | None:
@@ -325,7 +327,7 @@ class _Reader:
             and all(isinstance(item, int) and not isinstance(item, bool) for item in value)
         )
         if not valid or min(value[:2]) < 0 or min(value[2:]) < 1:
-            raise self.error(key, "phải là [x, y, rộng, cao] tính bằng pixel")
+            raise self.error(key, tr("problem.region"))
         return Region(*value)
 
 
@@ -334,27 +336,23 @@ def _read_text(file: Path) -> str:
         # Decoding bytes keeps the line endings; Notepad may add a byte order mark.
         return file.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise ProjectError(f"{file} không phải văn bản UTF-8.") from error
+        raise ProjectError(tr("error.file_encoding", file=file)) from error
     except OSError as error:
-        raise ProjectError(f"Không đọc được {file}: {error.strerror}") from error
+        raise ProjectError(tr("error.file_read", file=file, reason=error.strerror)) from error
 
 
 def _parse(text: str, file: Path) -> tomlkit.TOMLDocument:
     try:
         return tomlkit.parse(text)
     except TOMLKitError as error:
-        raise ProjectError(
-            f"{file} bị lỗi cú pháp: {error}\n"
-            "Hãy sửa file rồi thử lại. CastSnap không ghi đè lên file này."
-        ) from error
+        raise ProjectError(tr("error.file_syntax", file=file, reason=error)) from error
 
 
 def _check_version(document: Mapping[str, Any], file: Path) -> None:
     version = document.get("version", FORMAT_VERSION)
     if version != FORMAT_VERSION:
         raise ProjectError(
-            f"{file} dùng định dạng phiên bản {version}, "
-            f"còn bản CastSnap này chỉ đọc được phiên bản {FORMAT_VERSION}."
+            tr("error.file_version", file=file, version=version, supported=FORMAT_VERSION)
         )
 
 
@@ -369,7 +367,9 @@ def _subtable(document: MutableMapping[str, Any], key: str) -> MutableMapping[st
     if value is None:
         document[key] = tomlkit.table()
     elif not isinstance(value, MutableMapping):
-        raise ProjectError(f"{PROJECT_FILE} có giá trị không hợp lệ.\n{key}: phải là bảng [{key}].")
+        raise ProjectError(
+            tr("error.value", file=PROJECT_FILE, key=key, problem=tr("problem.table", key=key))
+        )
     return document[key]
 
 
@@ -384,4 +384,4 @@ def _write_atomically(file: Path, text: str) -> None:
     except OSError as error:
         with contextlib.suppress(OSError):
             temporary.unlink()
-        raise ProjectError(f"Không lưu được {file}: {error.strerror}") from error
+        raise ProjectError(tr("error.file_save", file=file, reason=error.strerror)) from error

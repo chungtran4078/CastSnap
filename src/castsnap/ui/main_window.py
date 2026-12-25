@@ -35,19 +35,21 @@ from castsnap.core.errors import CastSnapError, ProjectError
 from castsnap.core.geometry import Region, Size, clamp_region
 from castsnap.core.naming import format_timestamp, parse_capture_time
 from castsnap.core.project import HOTKEYS, Character, Project
+from castsnap.i18n import format_decimal, tr
 from castsnap.ui import theme
 from castsnap.ui.character_panel import CharacterPanel
 from castsnap.ui.icons import icon
+from castsnap.ui.language import LanguageMenu, language, show_text
 from castsnap.ui.player import Player
 from castsnap.ui.timeline import Lane, Timeline
 from castsnap.ui.video_view import VideoView
 from castsnap.ui.welcome import WelcomePage
-from castsnap.ui.widgets import ElidedLabel, Toast, icon_button, label, push_button
+from castsnap.ui.widgets import ElidedLabel, Toast, icon_button, label, name_button, push_button
 from castsnap.workers import CaptureJob, CaptureQueue, CaptureResult, VideoInfo, VideoReader
 
 VIDEO_FILTER = (
     "Video (*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.ts *.m2ts *.mts *.wmv *.flv *.mpg *.mpeg"
-    " *.ogv *.3gp);;Mọi file (*)"
+    " *.ogv *.3gp)"
 )
 RATES = (0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 SKIP_MS = 5000
@@ -90,10 +92,14 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(self._build_workspace())
         self.setCentralWidget(self.pages)
         self.toast = Toast(self.pages)
+        self.languages = LanguageMenu(settings, self)
+        self.welcome.language_button.setMenu(self.languages.fill(QMenu(self)))
         self._build_menus()
         self._build_shortcuts()
         self._connect()
         self.welcome.set_recent(self._recent_folders())
+        # Otherwise Qt picks the language button, which then looks selected.
+        self.welcome.setFocus()
         if not self.restoreGeometry(self._settings.value("geometry", b"")):
             self.resize(1280, 800)
 
@@ -123,10 +129,10 @@ class MainWindow(QMainWindow):
         bar.setObjectName("topBar")
         bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.project_button = push_button("", "quiet", "folder")
-        self.project_button.setToolTip("Mở project khác")
+        show_text(self.project_button, "project.open_other", "setToolTip")
         self.project_button.clicked.connect(self.choose_project)
         self.video_label = ElidedLabel("muted")
-        open_video = push_button("Mở video", "", "film")
+        open_video = push_button("video.open", "", "film")
         open_video.clicked.connect(self.choose_video)
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(10, 8, 20, 8)
@@ -165,10 +171,10 @@ class MainWindow(QMainWindow):
 
     def _build_transport(self) -> QWidget:
         bar = QWidget()
-        self.play_button = icon_button("play", "Phát", "Space")
+        self.play_button = icon_button("play", "player.play", "Space")
         self.play_button.setIconSize(QSize(26, 26))
-        self.back_button = icon_button("step-back", "Lùi một frame", ",")
-        self.forward_button = icon_button("step-forward", "Tiến một frame", ".")
+        self.back_button = icon_button("step-back", "player.back", ",")
+        self.forward_button = icon_button("step-forward", "player.forward", ".")
         for button in (self.back_button, self.forward_button):
             button.setAutoRepeat(True)
         self.time_label = label("", "time")
@@ -178,7 +184,7 @@ class MainWindow(QMainWindow):
         self.duration_label.setFont(theme.timecode_font(13))
         self.rate_button = QToolButton()
         self.rate_button.setProperty("role", "quiet")
-        self.rate_button.setToolTip("Tốc độ phát ([ và ])")
+        show_text(self.rate_button, "player.rate", "setToolTip", "{} ([ ])")
         self.rate_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.rate_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         rates = QMenu(self.rate_button)
@@ -187,7 +193,7 @@ class MainWindow(QMainWindow):
                 lambda _=False, rate=rate: self._set_rate(rate)
             )
         self.rate_button.setMenu(rates)
-        self.mute_button = icon_button("volume", "Tắt tiếng", "M")
+        self.mute_button = icon_button("volume", "player.mute", "M")
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(12, 0, 12, 12)
         layout.setSpacing(4)
@@ -206,20 +212,36 @@ class MainWindow(QMainWindow):
         return bar
 
     def _build_menus(self) -> None:
-        project = self.menuBar().addMenu("Project")
-        project.addAction("Mở thư mục project…", QKeySequence("Ctrl+Shift+O"), self.choose_project)
-        self._video_action = project.addAction(
-            "Mở video…", QKeySequence.StandardKey.Open, self.choose_video
-        )
+        project = self.menuBar().addMenu("")
+        show_text(project, "menu.project", "setTitle")
+        open_project = project.addAction("", QKeySequence("Ctrl+Shift+O"), self.choose_project)
+        show_text(open_project, "menu.open_project")
+        self._video_action = project.addAction("", QKeySequence.StandardKey.Open, self.choose_video)
+        show_text(self._video_action, "menu.open_video")
         project.addSeparator()
-        self._reveal_action = project.addAction("Xem thư mục ảnh", self._reveal_project)
-        edit = self.menuBar().addMenu("Sửa")
-        self._undo_action = edit.addAction(
-            "Hoàn tác ảnh vừa chụp", QKeySequence.StandardKey.Undo, self._undo
-        )
+        self._reveal_action = project.addAction("", self._reveal_project)
+        show_text(self._reveal_action, "menu.reveal")
+        edit = self.menuBar().addMenu("")
+        show_text(edit, "menu.edit", "setTitle")
+        self._undo_action = edit.addAction("", QKeySequence.StandardKey.Undo, self._undo)
+        show_text(self._undo_action, "menu.undo")
+        languages = self.menuBar().addMenu("")
+        show_text(languages, "language", "setTitle")
+        self.languages.fill(languages)
         self._undo_action.setEnabled(False)
         self._video_action.setEnabled(False)
         self._reveal_action.setEnabled(False)
+
+    @Slot()
+    def _on_language_changed(self) -> None:
+        # The texts that are put together here; all others were updated already.
+        rates = self.rate_button.menu().actions()
+        for action, rate in zip(rates, RATES, strict=True):
+            action.setText(_rate_text(rate))
+        self._set_rate(self.player.rate)
+        self._refresh_characters()
+        self._on_pending_changed(self.queue.pending)
+        self.view.update()
 
     def _build_shortcuts(self) -> None:
         for keys, action, repeat in (
@@ -252,6 +274,7 @@ class MainWindow(QMainWindow):
     def _connect(self) -> None:
         self.welcome.choose_requested.connect(self.choose_project)
         self.welcome.recent_chosen.connect(self.open_project)
+        language.changed.connect(self._on_language_changed)
 
         self.play_button.clicked.connect(self.player.toggle)
         self.back_button.clicked.connect(lambda: self.player.step(-1))
@@ -291,7 +314,7 @@ class MainWindow(QMainWindow):
     @Slot()
     def choose_project(self) -> None:
         start = str(self._project.root.parent if self._project else Path.home())
-        folder = QFileDialog.getExistingDirectory(self, "Chọn thư mục project", start)
+        folder = QFileDialog.getExistingDirectory(self, tr("welcome.choose"), start)
         if folder:
             self.open_project(Path(folder))
 
@@ -304,7 +327,7 @@ class MainWindow(QMainWindow):
             self._show_error(str(error))
             return
         except OSError as error:
-            self._show_error(f"Không mở được thư mục project: {error.strerror}")
+            self._show_error(tr("error.project_open", reason=error.strerror))
             return
         self.player.close()
         self.queue.forget_history()
@@ -325,13 +348,9 @@ class MainWindow(QMainWindow):
 
         video = project.video_path()
         if video is None:
-            self._show_empty("Chưa có video", "Mở một video để bắt đầu chụp.", "Mở video")
+            self._show_empty("video.none", "video.none_text", "video.open")
         elif not video.is_file():
-            self._show_empty(
-                "Không tìm thấy video",
-                f"{video}\nFile có thể đã bị đổi tên hoặc chuyển chỗ.",
-                "Chọn lại video",
-            )
+            self._show_empty("video.missing", "video.missing_text", "video.locate", path=video)
         else:
             self._load_video(video)
         self._refresh_characters()
@@ -382,7 +401,9 @@ class MainWindow(QMainWindow):
             return
         current = self._project.video_path()
         start = current.parent if current and current.parent.is_dir() else self._project.root
-        name, _ = QFileDialog.getOpenFileName(self, "Mở video", str(start), VIDEO_FILTER)
+        every_file = tr("video.filter")
+        videos = f"{VIDEO_FILTER};;{every_file} (*)"
+        name, _ = QFileDialog.getOpenFileName(self, tr("video.open"), str(start), videos)
         if name:
             self.open_video(Path(name))
 
@@ -408,12 +429,12 @@ class MainWindow(QMainWindow):
         self.panel.set_has_video(True)
         self._set_transport_enabled(True)
 
-    def _show_empty(self, title: str, text: str, button: str) -> None:
+    def _show_empty(self, title: str, text: str, button: str, /, **values: object) -> None:
         self.player.close()
         self._video_size = None
-        self.empty_title.setText(title)
-        self.empty_text.setText(text)
-        self.empty_button.setText(button)
+        show_text(self.empty_title, title)
+        show_text(self.empty_text, text, **values)
+        show_text(self.empty_button, button)
         self.stage.setCurrentIndex(0)
         self.video_label.set_full_text("")
         self.panel.set_capturing(False)
@@ -439,26 +460,27 @@ class MainWindow(QMainWindow):
         self._show_region()
         if stored and self._project.capture.mode == "region":
             if self._region is None:
-                self.toast.show_message(
-                    f"Vùng đã lưu nằm ngoài khung hình {width} × {height}. Hãy kéo chọn vùng mới."
-                )
+                self.toast.show_message(tr("region.saved_outside", width=width, height=height))
             elif self._region != stored:
                 self.toast.show_message(
-                    f"Video này chỉ có {width} × {height}, nên vùng chụp được thu lại còn "
-                    f"{self._region.width} × {self._region.height}."
+                    tr(
+                        "region.shrunk",
+                        width=width,
+                        height=height,
+                        new_width=self._region.width,
+                        new_height=self._region.height,
+                    )
                 )
 
     @Slot(object, str)
     def _on_probe_failed(self, path: Path, message: str) -> None:
         if path == self.player.path:
-            self._show_empty("Không mở được video", message, "Chọn video khác")
+            self._show_empty("video.failed", "text", "video.other", text=message)
 
     @Slot(bool)
     def _on_playing_changed(self, playing: bool) -> None:
         self.play_button.setIcon(icon("pause" if playing else "play"))
-        name = "Dừng" if playing else "Phát"
-        self.play_button.setToolTip(f"{name} (Space)")
-        self.play_button.setAccessibleName(name)
+        name_button(self.play_button, "player.pause" if playing else "player.play", "Space")
         if not playing:
             self._changed()
 
@@ -475,7 +497,7 @@ class MainWindow(QMainWindow):
     def _set_rate(self, rate: float) -> None:
         self.player.set_rate(rate)
         self.rate_button.setText(_rate_text(rate))
-        self.rate_button.setAccessibleName(f"Tốc độ phát {_rate_text(rate)}")
+        self.rate_button.setAccessibleName(tr("player.rate_value", rate=_rate_text(rate)))
 
     def _change_rate(self, direction: int) -> None:
         index = RATES.index(self.player.rate) + direction
@@ -486,9 +508,7 @@ class MainWindow(QMainWindow):
         muted = not self.player.is_muted
         self.player.set_muted(muted)
         self.mute_button.setIcon(icon("muted" if muted else "volume"))
-        name = "Bật tiếng" if muted else "Tắt tiếng"
-        self.mute_button.setToolTip(f"{name} (M)")
-        self.mute_button.setAccessibleName(name)
+        name_button(self.mute_button, "player.unmute" if muted else "player.mute", "M")
 
     # --- capture settings ---------------------------------------------------
 
@@ -549,8 +569,7 @@ class MainWindow(QMainWindow):
             return
         if keep:
             self.toast.show_message(
-                f'Đã đổi tên thành "{character.name}". Ảnh vẫn nằm trong thư mục '
-                f'"{character.folder}".'
+                tr("characters.renamed", name=character.name, folder=character.folder)
             )
         self._characters_changed()
 
@@ -567,7 +586,7 @@ class MainWindow(QMainWindow):
         self._project.remove_character(character)
         if self._project.folder_path(character).exists():
             self.toast.show_message(
-                f'Đã xóa {character.name} khỏi danh sách. Thư mục "{character.folder}" vẫn còn.'
+                tr("characters.removed", name=character.name, folder=character.folder)
             )
         self._characters_changed()
 
@@ -628,7 +647,7 @@ class MainWindow(QMainWindow):
     def _capture_at(self, character: Character, shown_us: int | None) -> None:
         project, video = self._project, self.player.path
         if project is None or video is None or shown_us is None:
-            self._show_error("Video chưa sẵn sàng. Hãy thử lại sau giây lát.")
+            self._show_error(tr("video.not_ready"))
             return
         # The offset makes up for reaction time. A paused frame was chosen deliberately.
         offset_ms = project.capture.offset_ms if self.player.is_playing else 0
@@ -636,7 +655,7 @@ class MainWindow(QMainWindow):
         if project.capture.mode == "region":
             region = self._region
             if region is None:
-                self._show_error("Chưa có vùng chụp. Kéo chuột trên video để chọn vùng.")
+                self._show_error(tr("region.missing"))
                 return
         self.queue.submit(
             video,
@@ -688,7 +707,7 @@ class MainWindow(QMainWindow):
             times.remove(match)
             self.timeline.update()
         self._show_thumbnail(folder)
-        self.toast.show_message(f"Đã chuyển {result.path.name} vào Thùng rác.")
+        self.toast.show_message(tr("capture.undone", name=result.path.name))
 
     def _is_current_video(self, result: CaptureResult) -> bool:
         return result.job.video == self.player.path
@@ -705,20 +724,20 @@ class MainWindow(QMainWindow):
 
     @Slot(object, object)
     def _on_duplicate(self, job: CaptureJob, path: Path) -> None:
-        self.toast.show_message(f"{job.folder.name} đã có ảnh này rồi: {path.name}")
+        self.toast.show_message(tr("capture.duplicate", name=job.folder.name, file=path.name))
 
     @Slot(object, str)
     def _on_capture_failed(self, job: CaptureJob, message: str) -> None:
-        self._show_error(f"Ảnh cho {job.folder.name} chưa được lưu. {message}")
+        self._show_error(tr("capture.failed", name=job.folder.name, message=message))
 
     @Slot(int)
     def _on_pending_changed(self, pending: int) -> None:
         self._update_undo()
         if pending:
-            self.panel.status.set_full_text(f"Đang lưu {pending} ảnh…")
+            self.panel.status.set_full_text(tr("capture.saving", count=pending))
         elif self._recent_results:
             time = format_timestamp(self._recent_results[-1].time_us, ":", ".")
-            self.panel.status.set_full_text(f"Đã lưu {time}")
+            self.panel.status.set_full_text(tr("capture.saved", time=time))
         else:
             self.panel.status.set_full_text("")
         if self._closing and not pending:
@@ -748,14 +767,14 @@ class MainWindow(QMainWindow):
         elif self._project is not None:
             self.open_video(paths[0])
         else:
-            self._show_error("Hãy chọn thư mục project trước, rồi mở video.")
+            self._show_error(tr("project.first"))
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self.queue.pending:
             # Close once every requested image is on disk.
             self._closing = True
             self.player.pause()
-            self.toast.show_message(f"Đang lưu {self.queue.pending} ảnh rồi sẽ đóng…")
+            self.toast.show_message(tr("capture.closing", count=self.queue.pending))
             event.ignore()
             return
         self._save()
@@ -769,4 +788,4 @@ class MainWindow(QMainWindow):
 
 
 def _rate_text(rate: float) -> str:
-    return f"{rate:g}×".replace(".", ",")
+    return f"{format_decimal(rate)}×"

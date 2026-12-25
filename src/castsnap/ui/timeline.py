@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from castsnap.core.naming import format_timestamp
 from castsnap.ui import theme
+from castsnap.ui.language import show_text
 
 _MARGIN = 16
 _LANES_TOP = 8
@@ -39,7 +40,7 @@ class Timeline(QWidget):
         self._hover_x: float | None = None
         self._dragging = False
         self.setMouseTracking(True)
-        self.setAccessibleName("Dòng thời gian")
+        show_text(self, "player.timeline", "setAccessibleName")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:  # noqa: N802

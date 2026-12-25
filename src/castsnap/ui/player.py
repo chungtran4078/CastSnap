@@ -12,6 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
+from castsnap.i18n import tr
 from castsnap.ui.video_view import VideoView
 from castsnap.workers import StillFrame, VideoReader
 
@@ -183,4 +184,4 @@ class Player(QObject):
     @Slot(QMediaPlayer.Error, str)
     def _on_error(self, _error: QMediaPlayer.Error, detail: str) -> None:
         name = self._path.name if self._path else "video"
-        self.failed.emit(f"Không phát được {name}: {detail}")
+        self.failed.emit(tr("error.play", name=name, reason=detail))

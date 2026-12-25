@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal, Slot
+from PySide6.QtWidgets import QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
+from castsnap.i18n import LANGUAGES, current_language
 from castsnap.ui.brand import Brand
+from castsnap.ui.icons import icon
+from castsnap.ui.language import language, show_text
 from castsnap.ui.widgets import label, push_button
 
 
@@ -26,29 +29,45 @@ class WelcomePage(QWidget):
         content.setSpacing(0)
         content.addWidget(Brand())
         content.addSpacing(24)
-        content.addWidget(label("Chụp frame từ video, xếp sẵn theo từng nhân vật.", "lead"))
+        content.addWidget(label("welcome.lead", "lead"))
         content.addSpacing(28)
-        choose = push_button("Chọn thư mục project", "primary")
+        choose = push_button("welcome.choose", "primary")
         choose.clicked.connect(self.choose_requested)
         row = QHBoxLayout()
         row.addWidget(choose)
         row.addStretch(1)
         content.addLayout(row)
         content.addSpacing(10)
-        hint = label("Thư mục chưa có project sẽ được tạo mới. Ảnh lưu ngay trong đó.", "muted")
+        hint = label("welcome.hint", "muted")
         content.addWidget(hint)
         content.addSpacing(32)
-        self._recent_title = label("Mở gần đây", "title")
+        self._recent_title = label("welcome.recent", "title")
         content.addWidget(self._recent_title)
         content.addSpacing(10)
         self._recent = QVBoxLayout()
         self._recent.setSpacing(6)
         content.addLayout(self._recent)
 
+        self.language_button = QToolButton()
+        self.language_button.setProperty("role", "quiet")
+        self.language_button.setIcon(icon("globe"))
+        self.language_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.language_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        show_text(self.language_button, "language", "setAccessibleName")
+        self._show_language()
+        language.changed.connect(self._show_language)
+
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.addWidget(self.language_button, 0, Qt.AlignmentFlag.AlignRight)
         layout.addStretch(2)
         layout.addWidget(column, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch(3)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+
+    @Slot()
+    def _show_language(self) -> None:
+        self.language_button.setText(f" {LANGUAGES[current_language()]}")
 
     def set_recent(self, folders: list[Path]) -> None:
         while (item := self._recent.takeAt(0)) is not None:

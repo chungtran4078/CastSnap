@@ -4,7 +4,10 @@ import sys
 analysis = Analysis(
     ["src/castsnap/app.py"],
     pathex=["src"],
-    datas=[("src/castsnap/assets", "castsnap/assets")],
+    datas=[
+        ("src/castsnap/assets", "castsnap/assets"),
+        ("src/castsnap/locales", "castsnap/locales"),
+    ],
     # Pillow and PySide6 pull these in although the app never uses them.
     excludes=["tkinter", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtWebEngineCore"],
 )
@@ -25,5 +28,10 @@ if sys.platform == "darwin":
         name="CastSnap.app",
         icon="packaging/castsnap.icns",
         bundle_identifier="io.github.chungtran4078.castsnap",
-        info_plist={"NSHighResolutionCapable": True, "CFBundleShortVersionString": "0.1.0"},
+        info_plist={
+            "NSHighResolutionCapable": True,
+            "CFBundleShortVersionString": "0.1.0",
+            # Lets macOS show its own dialogs in these languages.
+            "CFBundleLocalizations": ["en", "vi", "ru", "ja", "zh-Hans"],
+        },
     )

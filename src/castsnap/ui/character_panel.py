@@ -27,7 +27,9 @@ from PySide6.QtWidgets import (
 
 from castsnap.core.naming import sanitize_name
 from castsnap.core.project import FORMATS, HOTKEYS, MAX_OFFSET_MS, CaptureSettings, Character
+from castsnap.i18n import tr
 from castsnap.ui import theme
+from castsnap.ui.language import show_text
 from castsnap.ui.widgets import ElidedLabel, Segments, Stepper, icon_button, label, push_button
 
 PANEL_WIDTH = 336
@@ -52,8 +54,8 @@ class CharacterButton(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        hint = f" (phím {character.hotkey})" if character.hotkey else ""
-        self.setToolTip(f"Chụp cho {character.name}{hint}")
+        key = "capture.for_key" if character.hotkey else "capture.for"
+        self.setToolTip(tr(key, name=character.name, key=character.hotkey))
         self._describe()
 
     def sizeHint(self) -> QSize:  # noqa: N802
@@ -77,7 +79,7 @@ class CharacterButton(QAbstractButton):
         self._flash.start()
 
     def _describe(self) -> None:
-        self.setAccessibleName(f"Chụp cho {self.character.name}, đã có {self._count} ảnh")
+        self.setAccessibleName(tr("capture.describe", name=self.character.name, count=self._count))
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802
         # An unfinished painter crashes Qt, so end it even when painting fails.
@@ -121,7 +123,7 @@ class CharacterButton(QAbstractButton):
             painter.drawPath(shape)
 
     def _details(self) -> str:
-        count = f"{self._count} ảnh" if self._count else "Chưa có ảnh"
+        count = tr("capture.count", count=self._count) if self._count else tr("capture.none")
         if self.character.folder != sanitize_name(self.character.name):
             return f"{count} · {self.character.folder}"
         return count
@@ -153,8 +155,9 @@ class CharacterRow(QWidget):
         colour = theme.character_colour(character).name()
         key = QToolButton()
         key.setText(character.hotkey or "·")
-        key.setToolTip("Đổi phím tắt")
-        key.setAccessibleName(f"Phím tắt của {character.name}: {character.hotkey or 'không có'}")
+        key.setToolTip(tr("characters.change_hotkey"))
+        shown = character.hotkey or tr("characters.hotkey_none")
+        key.setAccessibleName(tr("characters.hotkey_of", name=character.name, key=shown))
         key.setFixedSize(36, 36)
         key.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         key.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -165,18 +168,19 @@ class CharacterRow(QWidget):
         )
         menu = QMenu(key)
         for value in (*HOTKEYS, ""):
-            action = menu.addAction(f"Phím {value}" if value else "Không dùng phím")
+            name = "characters.hotkey" if value else "characters.no_hotkey"
+            action = menu.addAction(tr(name, key=value))
             action.triggered.connect(
                 lambda _=False, value=value: self.hotkey_chosen.emit(self.character, value)
             )
         key.setMenu(menu)
 
         self.name = QLineEdit(character.name)
-        self.name.setAccessibleName("Tên nhân vật")
+        self.name.setAccessibleName(tr("characters.name"))
         self.name.setMaxLength(100)
         self.name.setMinimumHeight(36)
         self.name.editingFinished.connect(self._finish)
-        remove = icon_button("remove", f"Xóa {character.name} khỏi danh sách, giữ lại ảnh")
+        remove = icon_button("remove", "characters.remove", name=character.name)
         remove.clicked.connect(lambda: self.removed.emit(self.character))
 
         layout = QHBoxLayout(self)
@@ -227,12 +231,12 @@ class CharacterPanel(QWidget):
     def _build_editor(self) -> QWidget:
         page = QWidget()
         self.new_name = QLineEdit()
-        self.new_name.setPlaceholderText("Tên nhân vật")
-        self.new_name.setAccessibleName("Tên nhân vật mới")
+        show_text(self.new_name, "characters.name", "setPlaceholderText")
+        show_text(self.new_name, "characters.new_name", "setAccessibleName")
         self.new_name.setMaxLength(100)
         self.new_name.setMinimumHeight(36)
         self.new_name.returnPressed.connect(self._add)
-        add = push_button("Thêm")
+        add = push_button("characters.add")
         add.setMinimumHeight(36)
         add.clicked.connect(self._add)
         entry = QHBoxLayout()
@@ -241,7 +245,7 @@ class CharacterPanel(QWidget):
         entry.addWidget(add)
 
         self._rows, scroll = _scrolling_column()
-        self.start_button = push_button("Bắt đầu", "primary")
+        self.start_button = push_button("characters.start", "primary")
         self.start_button.clicked.connect(lambda: self.set_capturing(True))
         self._hint = label("", "muted")
         self._hint.setWordWrap(True)
@@ -250,7 +254,7 @@ class CharacterPanel(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        layout.addWidget(label("Nhân vật", "title"))
+        layout.addWidget(label("characters.title", "title"))
         layout.addLayout(entry)
         layout.addWidget(scroll, 1)
         layout.addWidget(self._hint)
@@ -259,17 +263,17 @@ class CharacterPanel(QWidget):
 
     def _build_capture(self) -> QWidget:
         page = QWidget()
-        edit = push_button("Sửa danh sách", "quiet", "edit")
+        edit = push_button("characters.edit", "quiet", "edit")
         edit.clicked.connect(lambda: self.set_capturing(False))
         header = QHBoxLayout()
-        header.addWidget(label("Bấm để chụp", "title"))
+        header.addWidget(label("capture.title", "title"))
         header.addStretch(1)
         header.addWidget(edit)
 
         self._captures, scroll = _scrolling_column()
         self.status = ElidedLabel("muted")
-        self.undo_button = push_button("Hoàn tác", "", "undo")
-        self.undo_button.setToolTip("Chuyển ảnh vừa chụp vào Thùng rác (Ctrl+Z)")
+        self.undo_button = push_button("capture.undo", "", "undo")
+        show_text(self.undo_button, "capture.undo_hint", "setToolTip")
         self.undo_button.clicked.connect(self.undo_requested)
         self.undo_button.setEnabled(False)
         footer = QHBoxLayout()
@@ -287,22 +291,24 @@ class CharacterPanel(QWidget):
 
     def _build_settings(self) -> QWidget:
         box = QWidget()
-        self.mode = Segments((("full", "Toàn khung"), ("region", "Theo vùng")), "Phạm vi chụp")
-        self.mode.chosen.connect(self.mode_chosen)
-        self.format = Segments([(item, item.upper()) for item in FORMATS], "Định dạng ảnh")
-        self.format.chosen.connect(self.format_chosen)
-        self.offset = Stepper(-MAX_OFFSET_MS, MAX_OFFSET_MS, 50, " ms", "Bù trễ tay")
-        self.offset.setToolTip(
-            "Số âm lấy frame sớm hơn lúc bấm, để bù phản xạ tay.\nChỉ áp dụng khi video đang phát."
+        self.mode = Segments(
+            (("full", "settings.full"), ("region", "settings.region")), "settings.area_name"
         )
+        self.mode.chosen.connect(self.mode_chosen)
+        self.format = Segments([(item, "") for item in FORMATS], "settings.format_name")
+        for item in FORMATS:
+            self.format.button(item).setText(item.upper())
+        self.format.chosen.connect(self.format_chosen)
+        self.offset = Stepper(-MAX_OFFSET_MS, MAX_OFFSET_MS, 50, " ms", "settings.offset_name")
+        show_text(self.offset, "settings.offset_hint", "setToolTip")
         self.offset.changed.connect(self.offset_changed)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         for text, control in (
-            ("Phạm vi", self.mode),
-            ("Định dạng", self.format),
-            ("Bù trễ", self.offset),
+            ("settings.area", self.mode),
+            ("settings.format", self.format),
+            ("settings.offset", self.offset),
         ):
             row = QHBoxLayout()
             caption = label(text, "setting")
@@ -358,12 +364,13 @@ class CharacterPanel(QWidget):
 
     def _update_start(self) -> None:
         if not self._buttons:
-            hint = "Thêm ít nhất một nhân vật để bắt đầu."
+            hint = "characters.need_one"
         elif not self._has_video:
-            hint = "Mở video để bắt đầu."
+            hint = "characters.need_video"
         else:
             hint = ""
-        self._hint.setText(hint)
+        if hint:
+            show_text(self._hint, hint)
         self._hint.setVisible(bool(hint))
         self.start_button.setEnabled(not hint)
 

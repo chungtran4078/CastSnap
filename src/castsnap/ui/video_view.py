@@ -17,6 +17,7 @@ from castsnap.core.geometry import (
     region_to_view,
     view_to_video,
 )
+from castsnap.i18n import tr
 from castsnap.ui import theme
 
 _GRAB = 9
@@ -244,7 +245,7 @@ class VideoView(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self._region_rect()
         if rect is None:
-            self._paint_tag(painter, picture.center(), "Kéo chuột trên video để chọn vùng chụp")
+            self._paint_tag(painter, picture.center(), tr("region.prompt"))
             return
         shade = QPainterPath()
         shade.addRect(picture)

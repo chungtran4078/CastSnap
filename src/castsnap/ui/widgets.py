@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
@@ -20,16 +21,22 @@ from PySide6.QtWidgets import (
 
 from castsnap.ui import theme
 from castsnap.ui.icons import icon
+from castsnap.ui.language import show_text
 
 
-def label(text: str, role: str) -> QLabel:
-    result = QLabel(text)
+def label(key: str, role: str) -> QLabel:
+    """Create a label; ``key`` names its text, or is empty to set one later."""
+    result = QLabel()
+    if key:
+        show_text(result, key)
     result.setProperty("role", role)
     return result
 
 
-def push_button(text: str, role: str = "", icon_name: str = "") -> QPushButton:
-    button = QPushButton(text)
+def push_button(key: str, role: str = "", icon_name: str = "") -> QPushButton:
+    button = QPushButton()
+    if key:
+        show_text(button, key)
     if role:
         button.setProperty("role", role)
     if icon_name:
@@ -40,15 +47,23 @@ def push_button(text: str, role: str = "", icon_name: str = "") -> QPushButton:
     return button
 
 
-def icon_button(icon_name: str, name: str, shortcut_hint: str = "") -> QToolButton:
+def icon_button(icon_name: str, key: str, shortcut_hint: str = "", **values: object) -> QToolButton:
     button = QToolButton()
     button.setProperty("role", "quiet")
     button.setIcon(icon(icon_name))
     button.setIconSize(QSize(20, 20))
-    button.setAccessibleName(name)
-    button.setToolTip(f"{name} ({shortcut_hint})" if shortcut_hint else name)
+    name_button(button, key, shortcut_hint, **values)
     button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     return button
+
+
+def name_button(
+    button: QAbstractButton, key: str, shortcut_hint: str = "", **values: object
+) -> None:
+    """Describe a button without text, for the mouse and for screen readers."""
+    show_text(button, key, "setAccessibleName", **values)
+    wrap = f"{{}} ({shortcut_hint})" if shortcut_hint else "{}"
+    show_text(button, key, "setToolTip", wrap, **values)
 
 
 class ElidedLabel(QLabel):
@@ -78,21 +93,21 @@ class ElidedLabel(QLabel):
 
 
 class Segments(QFrame):
-    """A row of mutually exclusive choices."""
+    """A row of mutually exclusive choices, given as (value, text key)."""
 
     chosen = Signal(str)
 
     def __init__(self, options: Sequence[tuple[str, str]], name: str) -> None:
         super().__init__()
         self.setObjectName("segments")
-        self.setAccessibleName(name)
+        show_text(self, name, "setAccessibleName")
         self._buttons: dict[str, QPushButton] = {}
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         group = QButtonGroup(self)
-        for value, text in options:
-            button = push_button(text)
+        for value, key in options:
+            button = push_button(key)
             button.setCheckable(True)
             button.clicked.connect(lambda _=False, value=value: self.chosen.emit(value))
             group.addButton(button)
@@ -120,12 +135,12 @@ class Stepper(QWidget):
         self.field.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.field.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.field.setKeyboardTracking(False)
-        self.field.setAccessibleName(name)
+        show_text(self.field, name, "setAccessibleName")
         # Return hands the keyboard back to the capture shortcuts.
         self.field.lineEdit().returnPressed.connect(self.field.clearFocus)
         self.field.valueChanged.connect(self.changed)
-        less = icon_button("minus", f"Giảm {step}{suffix}")
-        more = icon_button("plus", f"Tăng {step}{suffix}")
+        less = icon_button("minus", "settings.decrease", step=f"{step}{suffix}")
+        more = icon_button("plus", "settings.increase", step=f"{step}{suffix}")
         less.setAutoRepeat(True)
         more.setAutoRepeat(True)
         less.clicked.connect(self.field.stepDown)

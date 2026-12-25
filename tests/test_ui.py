@@ -16,6 +16,7 @@ from castsnap.core.geometry import Region
 from castsnap.core.project import Project
 from castsnap.ui.brand import Brand
 from castsnap.ui.icons import APP_ICON_SIZES, app_icon, app_icon_pixmap, app_mark
+from castsnap.ui.language import initial_language
 from castsnap.ui.main_window import MainWindow
 from video_factory import make_video, read_index, set_rotation_90_cw
 
@@ -427,3 +428,26 @@ def test_name_slides_out_from_behind_the_logo(qtbot) -> None:
     partly = lit_columns()
     qtbot.waitUntil(lambda: brand.progress == 1)
     assert 0 < partly < lit_columns()
+
+
+def test_language_changes_at_once(qtbot, window: MainWindow, root: Path, tmp_path: Path) -> None:
+    open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
+    start(window, "Lan")
+    QTest.keyClick(window, Qt.Key.Key_1)
+    wait_saved(qtbot, window)
+    window.languages.action("ja").trigger()
+    assert window.panel.start_button.text() == "開始"
+    assert window.play_button.toolTip() == "再生 (Space)"
+    assert window.panel.button("Lan")._details() == "1 枚"
+    assert window.panel.is_capturing
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    assert initial_language(settings) == "ja"
+
+
+def test_language_of_the_first_start(tmp_path: Path, monkeypatch) -> None:
+    settings = QSettings(str(tmp_path / "new.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr("castsnap.ui.language.match_language", lambda _: "ru")
+    assert initial_language(settings) == "ru"
+    # Someone who used the Vietnamese-only version keeps that language.
+    settings.setValue("recent", ["/somewhere"])
+    assert initial_language(settings) == "vi"

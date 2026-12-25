@@ -14,6 +14,7 @@ from castsnap.core.capture import Frame, VideoSource, crop, save_image
 from castsnap.core.errors import CastSnapError
 from castsnap.core.geometry import Region, Size
 from castsnap.core.naming import capture_stem
+from castsnap.i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def describe_error(error: Exception) -> str:
     if isinstance(error, CastSnapError):
         return str(error)
     log.error("Unexpected error in a background task", exc_info=error)
-    return f"Lỗi không mong đợi: {error or type(error).__name__}"
+    return tr("error.unexpected", reason=str(error) or type(error).__name__)
 
 
 def move_to_trash(path: Path) -> bool:
@@ -131,12 +132,12 @@ class _Saver(QObject):
         name = result.path.name
         if not result.path.exists():
             del self._results[job_id]
-            self.undo_failed.emit(job_id, f"{name} không còn trong thư mục.", False)
+            self.undo_failed.emit(job_id, tr("capture.undo_gone", name=name), False)
         elif move_to_trash(result.path):
             del self._results[job_id]
             self.undone.emit(result)
         else:
-            self.undo_failed.emit(job_id, f"Không chuyển được {name} vào Thùng rác.", True)
+            self.undo_failed.emit(job_id, tr("capture.undo_failed", name=name), True)
 
     @Slot()
     def release(self) -> None:

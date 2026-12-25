@@ -13,7 +13,9 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from castsnap import __version__
+from castsnap.i18n import use_language
 from castsnap.ui.icons import app_icon
+from castsnap.ui.language import initial_language
 from castsnap.ui.main_window import MainWindow
 from castsnap.ui.theme import apply_theme
 
@@ -22,9 +24,11 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("CastSnap")
     app.setApplicationVersion(__version__)
+    settings = QSettings("CastSnap", "CastSnap")
+    use_language(initial_language(settings))
     app.setWindowIcon(app_icon())
     apply_theme(app)
-    window = MainWindow(QSettings("CastSnap", "CastSnap"))
+    window = MainWindow(settings)
     window.show()
     # ``castsnap <folder>`` opens a project directly.
     if len(app.arguments()) > 1:
