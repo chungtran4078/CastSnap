@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from castsnap.core.capture import Frame, VideoSource, crop, save_image
+from castsnap.core.capture import Frame, VideoSource, capture_time, crop, save_image
 from castsnap.core.errors import CaptureError, VideoError
 from castsnap.core.geometry import Region
 from video_factory import make_video, marked_frame, read_index, set_rotation_90_cw
@@ -147,3 +147,8 @@ def test_saving_reports_a_blocked_folder(tmp_path: Path) -> None:
     (tmp_path / "Lan").write_text("a file, not a folder")
     with pytest.raises(CaptureError, match="Lan"):
         save_image(marked_frame(0, 320, 180), tmp_path / "Lan", "x", "png")
+
+
+def test_capture_time_is_never_negative() -> None:
+    assert capture_time(500_000, -150) == 350_000
+    assert capture_time(100_000, -150) == 0

@@ -105,7 +105,7 @@ hotkey = "1"
 
 1. **Ảnh lấy từ video gốc.** Không chụp màn hình hay widget. Ảnh toàn khung phải đúng độ phân giải của video.
 2. **Vùng chọn lưu theo pixel của video**, không theo cửa sổ. Khi quy đổi phải tính viền đen, tỉ lệ màn hình (HiDPI) và metadata xoay. Mở video có kích thước khác thì giới hạn vùng trong khung hình và báo cho người dùng.
-3. **Lấy timestamp ngay khi bấm**, trước mọi xử lý khác. Ưu tiên timestamp của frame đang hiển thị hơn `player.position()`. Thời điểm chụp = timestamp + `offset_ms`, không nhỏ hơn 0.
+3. **Lấy timestamp ngay khi bấm**, trước mọi xử lý khác. Ưu tiên timestamp của frame đang hiển thị hơn `player.position()`. Khi đang phát, thời điểm chụp = timestamp + `offset_ms`, không nhỏ hơn 0. Khi video dừng thì không cộng `offset_ms`, vì người dùng đã chọn đúng frame.
 4. **Tìm frame theo PTS**: seek về keyframe trước đó rồi giải mã tới frame cuối cùng có PTS <= thời điểm chụp. Không tính bằng `số frame / fps` vì video có thể có fps thay đổi. Chú ý `start_time` của stream có thể khác 0.
 5. **Không chặn luồng giao diện.** Giải mã và lưu ảnh chạy ở thread nền, có hàng đợi; bấm nhanh liên tiếp không được mất ảnh. Chỉ cập nhật widget qua signal.
 6. **Không ghi đè ảnh.** Trùng tên file thì thêm `_2`, `_3`...

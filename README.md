@@ -29,7 +29,7 @@ Mỗi vạch màu trên dòng thời gian là một ảnh đã chụp, mỗi nh�
 | `M` | Tắt, bật tiếng |
 | `Ctrl+Z` (`Cmd+Z`) | Chuyển ảnh vừa chụp vào Thùng rác |
 
-**Bù trễ** cộng vào mọi lần chụp, kể cả khi video đang dừng. Số âm lấy frame sớm hơn lúc bấm.
+**Bù trễ** chỉ áp dụng khi video đang phát. Số âm lấy frame sớm hơn lúc bấm. Khi video dừng, ảnh lưu đúng frame đang hiển thị.
 
 ## Phát triển
 

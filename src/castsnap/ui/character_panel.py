@@ -292,7 +292,9 @@ class CharacterPanel(QWidget):
         self.format = Segments([(item, item.upper()) for item in FORMATS], "Định dạng ảnh")
         self.format.chosen.connect(self.format_chosen)
         self.offset = Stepper(-MAX_OFFSET_MS, MAX_OFFSET_MS, 50, " ms", "Bù trễ tay")
-        self.offset.setToolTip("Số âm lấy frame sớm hơn lúc bấm, để bù phản xạ tay")
+        self.offset.setToolTip(
+            "Số âm lấy frame sớm hơn lúc bấm, để bù phản xạ tay.\nChỉ áp dụng khi video đang phát."
+        )
         self.offset.changed.connect(self.offset_changed)
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)

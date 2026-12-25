@@ -629,6 +629,8 @@ class MainWindow(QMainWindow):
         if project is None or video is None or shown_us is None:
             self._show_error("Video chưa sẵn sàng. Hãy thử lại sau giây lát.")
             return
+        # The offset makes up for reaction time. A paused frame was chosen deliberately.
+        offset_ms = project.capture.offset_ms if self.player.is_playing else 0
         region = None
         if project.capture.mode == "region":
             region = self._region
@@ -637,7 +639,7 @@ class MainWindow(QMainWindow):
                 return
         self.queue.submit(
             video,
-            capture_time(shown_us, project.capture.offset_ms),
+            capture_time(shown_us, offset_ms),
             region,
             project.capture.format,
             project.folder_path(character),

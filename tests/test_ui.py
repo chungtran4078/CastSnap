@@ -133,16 +133,26 @@ def test_rapid_presses_lose_nothing(qtbot, window: MainWindow, root: Path) -> No
     assert len(list((root / "Minh").iterdir())) == 20
 
 
-def test_negative_offset_takes_an_earlier_frame(qtbot, window: MainWindow, root: Path) -> None:
+def test_offset_applies_while_playing(qtbot, window: MainWindow, root: Path) -> None:
+    open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
+    window.panel.offset.field.setValue(-120)
+    start(window, "Lan")
+    window.player.toggle()
+    qtbot.waitUntil(lambda: window.view.shown_us >= 400_000)
+    shown = window.view.shown_us // 40_000
+    window.capture(window._project.characters[0])
+    wait_saved(qtbot, window)
+    assert [saved_index(path) for path in (root / "Lan").iterdir()] == [shown - 3]
+
+
+def test_offset_is_ignored_while_paused(qtbot, window: MainWindow, root: Path) -> None:
     open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
     window.panel.offset.field.setValue(-120)
     start(window, "Lan")
     show_frame(qtbot, window, 10)
     QTest.keyClick(window, Qt.Key.Key_1)
-    show_frame(qtbot, window, 1)
-    QTest.keyClick(window, Qt.Key.Key_1)
     wait_saved(qtbot, window)
-    assert sorted(map(saved_index, (root / "Lan").iterdir())) == [0, 7]
+    assert [saved_index(path) for path in (root / "Lan").iterdir()] == [10]
 
 
 def test_typing_digits_never_captures(qtbot, window: MainWindow, root: Path) -> None:
