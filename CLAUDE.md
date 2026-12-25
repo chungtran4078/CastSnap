@@ -43,6 +43,7 @@ src/castsnap/
     video_view.py      # hiển thị video và lớp chọn vùng
     timeline.py        # thanh tua, vạch màu cho mỗi ảnh đã chụp
     character_panel.py # sửa nhân vật, nút chụp, cài đặt chụp
+    brand.py           # logo và chữ CastSnap trượt ra trên màn hình chào
     welcome.py, widgets.py, icons.py, theme.py
   assets/              # logo SVG: icon.svg, icon-small.svg (cho cỡ 32 px trở xuống)
   workers.py           # thread chụp ảnh và thread đọc video

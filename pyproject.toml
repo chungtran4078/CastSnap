@@ -8,7 +8,7 @@ dependencies = [
     "av>=19.0",
     "numpy>=2.0",
     "pillow>=11.0",
-    "pyside6>=6.10",
+    "pyside6>=6.12",
     "tomlkit>=0.13",
 ]
 

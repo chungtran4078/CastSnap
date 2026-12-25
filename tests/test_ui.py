@@ -7,11 +7,14 @@ import numpy as np
 import pytest
 from PIL import Image
 from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtGui import QImage, QRegion
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QWidget
 
 from castsnap import workers
 from castsnap.core.geometry import Region
 from castsnap.core.project import Project
+from castsnap.ui.brand import Brand
 from castsnap.ui.icons import APP_ICON_SIZES, app_icon, app_icon_pixmap, app_mark
 from castsnap.ui.main_window import MainWindow
 from video_factory import make_video, read_index, set_rotation_90_cw
@@ -401,3 +404,26 @@ def test_app_icon_is_drawn_at_every_size(qapp) -> None:
     mark = app_mark(100, 2.0)
     assert mark.height() == 200
     assert mark.toImage().pixelColor(mark.width() // 2, 10).name() == "#ff8068"
+
+
+def test_name_slides_out_from_behind_the_logo(qtbot) -> None:
+    brand = Brand()
+    qtbot.addWidget(brand)
+    brand.resize(brand.sizeHint())
+
+    def lit_columns() -> int:
+        image = QImage(brand.size(), QImage.Format.Format_Grayscale8)
+        image.fill(0)
+        # Leave out the window background, which is as light as the name.
+        brand.render(image, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        pixels = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), -1)
+        name = pixels[:, round(brand._mark_width) + 1 : image.width()]
+        return int((name.max(axis=0) > 60).sum())
+
+    brand.show()
+    assert brand.progress == 0
+    assert lit_columns() == 0
+    qtbot.waitUntil(lambda: brand.progress > 0.3)
+    partly = lit_columns()
+    qtbot.waitUntil(lambda: brand.progress == 1)
+    assert 0 < partly < lit_columns()

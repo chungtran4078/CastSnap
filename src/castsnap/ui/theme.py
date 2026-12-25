@@ -72,7 +72,6 @@ QWidget#panel {{ background: {BASE}; border-left: 1px solid {LINE}; }}
 QWidget#topBar {{ background: {BASE}; border-bottom: 1px solid {LINE}; }}
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-size: 15px; font-weight: 600; }}
-QLabel[role="hero"] {{ font-size: 40px; font-weight: 700; }}
 QLabel[role="lead"] {{ font-size: 16px; color: {MUTED}; }}
 QLabel[role="muted"] {{ color: {MUTED}; }}
 QLabel[role="setting"] {{ color: {MUTED}; }}

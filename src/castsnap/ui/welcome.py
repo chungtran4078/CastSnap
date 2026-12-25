@@ -5,13 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from castsnap.ui.icons import app_mark
+from castsnap.ui.brand import Brand
 from castsnap.ui.widgets import label, push_button
-
-MARK_HEIGHT = 104
 
 
 class WelcomePage(QWidget):
@@ -27,12 +24,8 @@ class WelcomePage(QWidget):
         content = QVBoxLayout(column)
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
-        mark = QLabel()
-        mark.setPixmap(app_mark(MARK_HEIGHT, QGuiApplication.primaryScreen().devicePixelRatio()))
-        content.addWidget(mark)
-        content.addSpacing(28)
-        content.addWidget(label("CastSnap", "hero"))
-        content.addSpacing(4)
+        content.addWidget(Brand())
+        content.addSpacing(24)
         content.addWidget(label("Chụp frame từ video, xếp sẵn theo từng nhân vật.", "lead"))
         content.addSpacing(28)
         choose = push_button("Chọn thư mục project", "primary")
