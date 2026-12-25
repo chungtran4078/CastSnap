@@ -2,7 +2,7 @@
 
 App desktop chụp frame từ video và phân loại theo nhân vật. Người dùng mở một thư mục project, mở video, nhập tên các nhân vật; mỗi nhân vật là một nút. Bấm nút nào thì frame tại thời điểm đó được lưu vào thư mục của nhân vật đó.
 
-Trạng thái: dự án mới, chưa có code. Cập nhật file này khi quyết định hoặc cấu trúc thay đổi.
+Trạng thái: đã có đủ chức năng của bản đầu tiên; mới chạy thử trên macOS. Cập nhật file này khi quyết định hoặc cấu trúc thay đổi.
 
 ## Công nghệ
 
@@ -15,7 +15,7 @@ Trạng thái: dự án mới, chưa có code. Cập nhật file này khi quyế
 
 Phát triển trên macOS trước, nhưng code phải chạy được trên Windows và Linux.
 
-## Lệnh (sau khi khởi tạo dự án)
+## Lệnh
 
 ```bash
 uv sync                  # cài thư viện
@@ -23,24 +23,42 @@ uv run castsnap          # chạy app
 uv run pytest            # chạy test
 uv run ruff check .      # lint
 uv run ruff format .     # format
+uv run pyinstaller --noconfirm castsnap.spec   # đóng gói vào dist/
 ```
 
-## Cấu trúc dự kiến
+## Cấu trúc
 
 ```
 src/castsnap/
-  app.py            # entry point
-  core/             # KHÔNG import PySide6, test được độc lập
-    project.py      # model và đọc/ghi project.toml
-    capture.py      # giải mã frame, cắt vùng, lưu ảnh
-    naming.py       # tên thư mục, tên file an toàn
+  app.py               # entry point
+  core/                # KHÔNG import PySide6, test được độc lập
+    project.py         # model và đọc/ghi project.toml
+    capture.py         # tìm frame theo PTS, nhảy frame, cắt vùng, lưu ảnh
+    geometry.py        # quy đổi tọa độ cửa sổ <-> pixel video
+    naming.py          # tên thư mục, tên file an toàn
+    errors.py          # lỗi có sẵn thông báo tiếng Việt cho người dùng
   ui/
-    main_window.py
-    video_view.py   # hiển thị video và lớp chọn vùng
-    character_panel.py
-  workers.py        # chạy việc chụp ở thread nền
+    main_window.py     # nối project, trình phát và hàng đợi chụp
+    player.py          # QMediaPlayer và nhảy từng frame
+    video_view.py      # hiển thị video và lớp chọn vùng
+    timeline.py        # thanh tua, vạch màu cho mỗi ảnh đã chụp
+    character_panel.py # sửa nhân vật, nút chụp, cài đặt chụp
+    welcome.py, widgets.py, icons.py, theme.py
+  workers.py           # thread chụp ảnh và thread đọc video
 tests/
+  video_factory.py     # tạo video test, mỗi frame mang số thứ tự
 ```
+
+## Điều đã kiểm chứng về Qt
+
+- `QVideoFrame.startTime()` tính từ `start_time` của **container**, không phải của stream. `VideoSource` dùng cùng mốc này.
+- `setPosition()` đúng đầu frame lại hiện frame trước đó, nên phải cộng 1 ms. Với fps thay đổi và file `.ts`, Qt còn tua lệch frame; vì vậy nhảy từng frame giải mã bằng PyAV rồi giữ hình trên `VideoView`.
+- `QTest.qWait` giữ GIL làm thread nền chạy rất chậm; trong test dùng `qtbot.waitUntil`.
+- Lỗi Python trong `paintEvent` làm app sập nếu `QPainter` chưa kết thúc; luôn vẽ trong `with QPainter(self)`.
+
+## Giao diện
+
+Khung app chỉ dùng xám trung tính để không làm sai cảm nhận màu của video. Màu chỉ có một nghĩa: nhân vật. Màu và cỡ chữ lấy từ `theme.py`.
 
 ## Chức năng
 
@@ -99,7 +117,7 @@ hotkey = "1"
 ## Quy ước code
 
 - Có type hint; dùng `pathlib.Path`; đọc/ghi văn bản bằng UTF-8
-- Tên biến, hàm và comment bằng tiếng Anh; giao diện bằng tiếng Việt
+- Tên biến, hàm, comment và commit message bằng tiếng Anh; giao diện bằng tiếng Việt
 - Lỗi phải hiện cho người dùng bằng thông báo dễ hiểu, không nuốt exception
 - Phím tắt chụp không được kích hoạt khi đang gõ trong ô nhập
 
