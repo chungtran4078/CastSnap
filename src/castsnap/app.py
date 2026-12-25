@@ -1,0 +1,34 @@
+"""Entry point."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+# Qt reads this when the first player is created. The frame times rely on this backend.
+os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")
+
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+from castsnap import __version__
+from castsnap.ui.main_window import MainWindow
+from castsnap.ui.theme import apply_theme
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("CastSnap")
+    app.setApplicationVersion(__version__)
+    apply_theme(app)
+    window = MainWindow(QSettings("CastSnap", "CastSnap"))
+    window.show()
+    # ``castsnap <folder>`` opens a project directly.
+    if len(app.arguments()) > 1:
+        window.open_project(Path(app.arguments()[1]))
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
