@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -130,7 +131,8 @@ class Saver(QObject):
             self.undo_failed.emit(job_id, "", False)
             return
         name = result.path.name
-        if not result.path.exists():
+        # Unlike Path.exists(), this never raises, for example when a drive is gone.
+        if not os.path.exists(result.path):
             del self._results[job_id]
             self.undo_failed.emit(job_id, tr("capture.undo_gone", name=name), False)
         elif move_to_trash(result.path):

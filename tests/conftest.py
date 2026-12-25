@@ -11,6 +11,7 @@ os.environ.setdefault("QT_MEDIA_BACKEND", "ffmpeg")
 from PySide6.QtCore import QSettings
 
 from castsnap import workers
+from castsnap.core.naming import numbered
 from castsnap.i18n import use_language
 from castsnap.ui.main_window import MainWindow
 
@@ -30,7 +31,9 @@ def trash(tmp_path: Path, monkeypatch) -> Path:
     folder.mkdir()
 
     def move(path: Path) -> bool:
-        path.rename(folder / path.name)
+        # Like a real trash, keep files of the same name from different folders apart.
+        target = next(folder / name for name in numbered(path.name) if not (folder / name).exists())
+        path.rename(target)
         return True
 
     monkeypatch.setattr(workers, "move_to_trash", move)

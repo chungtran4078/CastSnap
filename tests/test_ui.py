@@ -250,6 +250,24 @@ def test_undo_moves_the_last_image_to_the_trash(
     assert window._lanes["Lan"].times_us == [200_000]
 
 
+def test_undo_on_a_lost_drive_does_not_hang(
+    qtbot, window: MainWindow, root: Path, monkeypatch
+) -> None:
+    def broken(self: Path, **_options: object) -> bool:
+        raise OSError(5, "Input/output error")
+
+    open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
+    start(window, "Lan")
+    QTest.keyClick(window, Qt.Key.Key_1)
+    wait_saved(qtbot, window)
+    (root / "Lan" / "a_00-00-00-000.png").unlink()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "exists", broken)
+        window._undo()
+        wait_saved(qtbot, window)
+    assert "a_00-00-00-000.png" in window.toast.text()
+
+
 def test_failed_capture_is_reported(qtbot, window: MainWindow, root: Path) -> None:
     open_video(qtbot, window, root, make_video(root / "a.mp4", TIMES))
     start(window, "Lan")

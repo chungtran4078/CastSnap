@@ -108,7 +108,7 @@ class AutoSaver(QObject):
         moved: list[workers.CaptureResult] = []
         stuck = 0
         for result in progress.results if progress else ():
-            if not result.path.exists() or workers.move_to_trash(result.path):
+            if not os.path.exists(result.path) or workers.move_to_trash(result.path):
                 moved.append(result)
             else:
                 stuck += 1
