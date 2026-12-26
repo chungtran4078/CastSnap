@@ -98,20 +98,22 @@ class AutoCapture(QObject):
             self._settle.start()
 
     @Slot(object)
-    def _on_frame(self, _time_us: int) -> None:
+    def _on_frame(self, time_us: int) -> None:
         shown = self._view.shown_us
         if shown is None:
             return
         if self._target_us is not None:
             self._land(shown)
         elif self._run is not None and self._player.is_playing:
-            if shown < self._until_us:
+            # ``shown`` is still the frame before this one, which is painted a moment later.
+            # Relying on it would leave a gap when the player drops frames before a pause.
+            if time_us < self._until_us:
                 # Playback started over from the beginning.
                 self._finish(self._until_us)
-                self._begin(shown)
+                self._begin(time_us)
             else:
-                self._until_us = shown
-                self._queue.extend_run(self._run, shown)
+                self._until_us = time_us
+                self._queue.extend_run(self._run, time_us)
 
     def _land(self, shown: int) -> None:
         assert self._target_us is not None

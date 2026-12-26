@@ -68,6 +68,7 @@ tests/
 - `setPosition()` đúng đầu frame lại hiện frame trước đó, nên phải cộng 1 ms. Với fps thay đổi và file `.ts`, Qt còn tua lệch frame; vì vậy nhảy từng frame giải mã bằng PyAV rồi giữ hình trên `VideoView`.
 - `QTest.qWait` giữ GIL làm thread nền chạy rất chậm; trong test dùng `qtbot.waitUntil`.
 - PySide6 hủy đối tượng do một đối tượng tạm trả về: `styleHints().accessibility().x()` báo lỗi, phải giữ `styleHints()` trong biến.
+- Khi nhận `frame_shown`, `VideoView.shown_us` vẫn là frame trước vì frame mới chưa vẽ. Máy chậm bỏ frame thì hai mốc cách nhau xa; tự chụp phải dùng thời gian trong signal.
 - Lỗi Python trong `paintEvent` làm app sập nếu `QPainter` chưa kết thúc; luôn vẽ trong `with QPainter(self)`.
 
 ## Giao diện

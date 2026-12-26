@@ -70,12 +70,14 @@ def test_interval_picks_the_frame_at_each_tick(qtbot, window: MainWindow, root: 
 
 def test_pause_stops_and_play_continues(qtbot, window: MainWindow, root: Path) -> None:
     prepare(qtbot, window, root, "Lan")
+    received: list[int] = []
+    window.player.position_changed.connect(received.append)
     play_until(qtbot, window, 600)
     window.player.toggle()
+    last = received[-1] // 40_000
     wait_saved(qtbot, window)
     saved = frames(root, "Lan")
-    assert saved == list(range(len(saved)))
-    assert abs(saved[-1] - window.view.shown_us // 40_000) <= 1
+    assert saved == list(range(last + 1))
     qtbot.wait(300)
     assert frames(root, "Lan") == saved
     play_to_end(qtbot, window)
@@ -145,14 +147,16 @@ def test_undo_takes_back_the_whole_run(
 
 def test_a_changed_setting_applies_while_playing(qtbot, window: MainWindow, root: Path) -> None:
     prepare(qtbot, window, root, "Lan")
+    received: list[int] = []
+    window.player.position_changed.connect(received.append)
     play_until(qtbot, window, 400)
     window.panel.auto.button("off").click()
-    stopped = window.view.shown_us // 40_000
+    stopped = received[-1] // 40_000
     play_until_us = window.view.shown_us + 600_000
     qtbot.waitUntil(lambda: window.view.shown_us >= play_until_us)
     window.player.pause()
     wait_saved(qtbot, window)
-    assert max(frames(root, "Lan")) <= stopped + 1
+    assert frames(root, "Lan") == list(range(stopped + 1))
 
 
 def test_a_failure_stops_playback(qtbot, window: MainWindow, root: Path, monkeypatch) -> None:
