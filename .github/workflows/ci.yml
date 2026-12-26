@@ -1,6 +1,7 @@
 name: CI
 
-# Every push to main and every pull request is tested and packaged on the three systems.
+# Every push to main and every pull request is tested and packaged on macOS, Windows and
+# Linux, the first and the last for both Intel/AMD and ARM processors.
 # The packages can be downloaded from the page of the run for two weeks.
 # A tag such as v0.1.0 also prepares a draft release from them.
 on:
@@ -40,22 +41,29 @@ jobs:
       - run: uv run --no-sync ruff format --check .
 
   app:
-    # Testing and packaging share one job per system: runners, macOS above all, can be
+    # Testing and packaging share one job per system and processor: runners, macOS above all, can be
     # scarce, and this way no system waits for another.
     strategy:
       fail-fast: false
       matrix:
-        # PyInstaller cannot build for another system, so each has its own runner.
+        # PyInstaller cannot build for another system or processor, so each has its own runner.
         include:
           - os: macos-26
             archive: CastSnap-macos-arm64.zip
             pack: ditto -c -k --keepParent dist/CastSnap.app CastSnap-macos-arm64.zip
+          - os: macos-26-intel
+            archive: CastSnap-macos-x64.zip
+            pack: ditto -c -k --keepParent dist/CastSnap.app CastSnap-macos-x64.zip
           - os: windows-2025
             archive: CastSnap-windows-x64.zip
             pack: 7z a CastSnap-windows-x64.zip ./dist/CastSnap
           - os: ubuntu-24.04
             archive: CastSnap-linux-x64.tar.gz
             pack: tar -czf CastSnap-linux-x64.tar.gz -C dist CastSnap
+          # Qt for Linux on ARM needs glibc 2.39 or later, so Ubuntu 22.04 is too old.
+          - os: ubuntu-24.04-arm
+            archive: CastSnap-linux-arm64.tar.gz
+            pack: tar -czf CastSnap-linux-arm64.tar.gz -C dist CastSnap
     name: app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

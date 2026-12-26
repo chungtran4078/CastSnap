@@ -72,7 +72,7 @@ Run this on the system you are packaging for; the result is in `dist/`.
 uv run pyinstaller --noconfirm castsnap.spec
 ```
 
-GitHub Actions packages the app for macOS (Apple silicon), Windows and Linux. To release, change the version number in `src/castsnap/__init__.py`, commit, then push a tag with the same number, for example for version 0.2.0:
+GitHub Actions packages the app for macOS (Apple silicon and Intel), Windows (x64) and Linux (x64 and ARM64). To release, change the version number in `src/castsnap/__init__.py`, commit, then push a tag with the same number, for example for version 0.2.0:
 
 ```bash
 git tag v0.2.0
