@@ -41,6 +41,7 @@ from castsnap.i18n import format_decimal, tr
 from castsnap.ui import theme
 from castsnap.ui.auto_capture import AutoCapture, AutoPlan
 from castsnap.ui.character_panel import CharacterPanel
+from castsnap.ui.footer import Footer
 from castsnap.ui.icons import icon
 from castsnap.ui.language import LanguageMenu, language, show_text
 from castsnap.ui.player import Player
@@ -98,7 +99,14 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self.welcome)
         self.pages.addWidget(self._build_workspace())
-        self.setCentralWidget(self.pages)
+        self.footer = Footer()
+        central = QWidget()
+        rows = QVBoxLayout(central)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        rows.addWidget(self.pages, 1)
+        rows.addWidget(self.footer)
+        self.setCentralWidget(central)
         self.toast = Toast(self.pages)
         self.languages = LanguageMenu(settings, self)
         self.welcome.language_button.setMenu(self.languages.fill(QMenu(self)))
@@ -288,6 +296,7 @@ class MainWindow(QMainWindow):
         self.welcome.choose_requested.connect(self.choose_project)
         self.welcome.recent_chosen.connect(self.open_project)
         language.changed.connect(self._on_language_changed)
+        self.footer.failed.connect(self._show_error)
 
         self.play_button.clicked.connect(self.player.toggle)
         self.back_button.clicked.connect(lambda: self.player.step(-1))

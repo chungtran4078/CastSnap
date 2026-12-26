@@ -70,6 +70,7 @@ STYLE_SHEET = f"""
 QMainWindow, QWidget#page {{ background: {BASE}; }}
 QWidget#panel {{ background: {BASE}; border-left: 1px solid {LINE}; }}
 QWidget#topBar {{ background: {BASE}; border-bottom: 1px solid {LINE}; }}
+QWidget#footer {{ background: {BASE}; border-top: 1px solid {LINE}; }}
 QLabel {{ background: transparent; }}
 QLabel[role="title"] {{ font-size: 15px; font-weight: 600; }}
 QLabel[role="lead"] {{ font-size: 16px; color: {MUTED}; }}
@@ -106,6 +107,7 @@ QPushButton[role="link"] {{
     background: transparent; color: {MUTED}; padding: 2px 8px; border-radius: 6px;
 }}
 QPushButton[role="link"]:hover {{ color: {TEXT}; background: {RAISED}; }}
+QWidget#footer QPushButton {{ font-weight: 400; }}
 QPushButton[role="recent"] {{ text-align: left; padding: 12px 16px; }}
 
 QFrame#segments {{ background: {STAGE}; border-radius: 8px; }}

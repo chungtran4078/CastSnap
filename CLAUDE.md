@@ -48,6 +48,7 @@ src/castsnap/
     auto_capture.py    # theo dõi phát/dừng/tua để ra lệnh tự chụp
     language.py        # đổi ngôn ngữ khi app đang chạy
     brand.py           # logo và chữ CastSnap trượt ra trên màn hình chào
+    footer.py          # bản quyền, phiên bản, link GitHub và ủng hộ; hiện ở mọi trang
     welcome.py, widgets.py, icons.py, theme.py
   assets/              # logo SVG: icon.svg, icon-small.svg (cho cỡ 32 px trở xuống)
   workers.py           # thread chụp ảnh và thread đọc video
