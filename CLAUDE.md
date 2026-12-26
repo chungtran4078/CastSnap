@@ -160,4 +160,6 @@ PyInstaller không build chéo: bản nào phải build trên đúng hệ điề
 - Tag `v*`: làm như trên rồi tạo bản phát hành **nháp** trên GitHub Releases.
 - Mỗi máy là một job độc lập, vì GitHub có lúc thiếu máy macOS và hủy job sau 15 phút chờ. Khi đó chỉ cần chạy lại job bị hủy.
 
+`castsnap.spec` bỏ các phần của Qt mà app không dùng (Qt Quick/QML, Qt PDF, bàn phím ảo, bản dịch của Qt) để bản đóng gói nhẹ hơn. Nếu sau này dùng tới phần nào thì xóa nó khỏi `UNUSED`.
+
 Số phiên bản chỉ nằm ở `src/castsnap/__init__.py`; tag phải khớp với nó (`0.2.0` thì tag là `v0.2.0`). Action được ghim theo SHA; khi nâng cấp thì sửa cả SHA lẫn chú thích phiên bản. App chưa ký, nên macOS và Windows sẽ cảnh báo khi mở lần đầu.

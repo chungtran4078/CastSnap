@@ -1,4 +1,4 @@
-"""Start the packaged app and check that it opens a project.
+"""Start the packaged app and check that it opens a project and shows its video.
 
 This catches a build that lacks a file or a library, which no other test would notice.
 Run after PyInstaller: uv run python packaging/smoke_test.py
@@ -13,7 +13,12 @@ import tempfile
 import time
 from pathlib import Path
 
-DIST = Path(__file__).parent.parent / "dist"
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+from video_factory import make_video  # noqa: E402
+
+DIST = ROOT / "dist"
 PROGRAMS = {
     "darwin": DIST / "CastSnap.app" / "Contents" / "MacOS" / "CastSnap",
     "win32": DIST / "CastSnap" / "CastSnap.exe",
@@ -21,6 +26,15 @@ PROGRAMS = {
 }
 START_S = 90
 STAY_S = 3
+# The video has a frame every 40 ms. Asked for a time in between, the app shows the frame
+# before it, and saves the time of that frame once the picture is really on screen.
+ASKED_MS, SHOWN_MS = 1010, 1000
+PROJECT = f"""version = 1
+
+[video]
+last_file = "video.mp4"
+last_position_ms = {ASKED_MS}
+"""
 
 
 def main() -> int:
@@ -33,6 +47,9 @@ def main() -> int:
         folder = Path(name)
         project = folder / "project"
         project.mkdir()
+        make_video(project / "video.mp4", range(0, 3000, 40))
+        file = project / "castsnap.toml"
+        file.write_text(PROJECT, "utf-8")
         environment = {
             **os.environ,
             "QT_QPA_PLATFORM": "offscreen",
@@ -48,29 +65,29 @@ def main() -> int:
                 stderr=subprocess.STDOUT,
             )
             try:
-                problem = watch(app, project / "castsnap.toml")
+                problem = watch(app, file)
             finally:
                 app.kill()
                 app.wait()
         if problem:
             print(problem, log.read_text("utf-8", errors="replace"), sep="\n")
             return 1
-    print("The packaged app started and opened a project.")
+    print("The packaged app started, opened a project and showed its video.")
     return 0
 
 
 def watch(app: subprocess.Popen[bytes], file: Path) -> str:
-    """Wait for the app to create ``file`` and keep running; return what went wrong."""
+    """Wait for the app to report the frame on screen in ``file``; return what went wrong."""
     deadline = time.monotonic() + START_S
-    while not file.exists():
+    while f"last_position_ms = {SHOWN_MS}\n" not in file.read_text("utf-8"):
         if app.poll() is not None:
-            return f"The app ended with code {app.returncode} before it opened the project."
+            return f"The app ended with code {app.returncode} before it showed the video."
         if time.monotonic() > deadline:
-            return f"The app did not open the project within {START_S} seconds."
-        time.sleep(0.2)
+            return f"The app did not show the video within {START_S} seconds."
+        time.sleep(1)
     time.sleep(STAY_S)
     if app.poll() is not None:
-        return f"The app ended with code {app.returncode} after it opened the project."
+        return f"The app ended with code {app.returncode} after it showed the video."
     return ""
 
 
